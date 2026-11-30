@@ -1649,6 +1649,17 @@ function saudacaoDoDia(){
   caixa.addEventListener("click",()=>{ fecha(); try{ if(window.movviSupabase && "Notification" in window && Notification.permission==="default") ativarAvisos(); }catch(e){} });
   document.body.append(caixa); setTimeout(fecha,2500);
 }
+/* o app foi fechado pelo celular enquanto a câmera estava aberta: reabre a finalização daquela entrega */
+function retomarFinalizacao(tent){
+  tent=tent||0; let d=null; try{ d=JSON.parse(sessionStorage.getItem("movvi.finalizando")||"null"); }catch(e){}
+  if(!d || !d.path || Date.now()-num(d.em)>15*60*1000){ try{ sessionStorage.removeItem("movvi.finalizando"); }catch(e){} return; }
+  const p=(S.pedidosDia||[]).find(x=>x._path===d.path);
+  if(!p){ if(tent<10) setTimeout(()=>retomarFinalizacao(tent+1),1500); return; }
+  try{ sessionStorage.removeItem("movvi.finalizando"); }catch(e){}
+  if(p.status==="entregue" || document.querySelector(".sheet")) return;
+  toast("Continue a finalização: tire a foto de novo.");
+  abrirConfirmacao(p);
+}
 /* entregador: explica uma vez só o que mudou nesta atualização */
 const NOVIDADE_ID="2026-11-30-baralho";
 function novidadesDoApp(){
@@ -6494,7 +6505,10 @@ function abrirConfirmacao(p,op){
   const blocoReceita=p.pegarReceita?h("div",{class:"painel",style:"border-color:var(--bad);gap:8px"},
     h("b",{style:"color:var(--bad)",text:"Você pegou a receita?"}),
     h("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},recSim,recPend),recMsg,boxPend):null;
+  // se o celular fechar o app enquanto a câmera está aberta (falta de memória), ao abrir de novo a finalização volta sozinha
+  entrada.addEventListener("click",()=>{ try{ sessionStorage.setItem("movvi.finalizando",JSON.stringify({path:p._path,em:Date.now()})); }catch(e){} });
   entrada.addEventListener("change",()=>{
+    try{ sessionStorage.removeItem("movvi.finalizando"); }catch(e){}
     const f=entrada.files&&entrada.files[0]; if(!f) return;
     arquivo=f; ok.textContent="Finalizar com foto";
     fotoTxt.textContent="Foto adicionada ✓ (toque para trocar)"; box.style.borderColor="var(--ok)"; box.style.color="var(--ok)";
@@ -6574,6 +6588,7 @@ function abrirConfirmacao(p,op){
       h("div",{class:"campo"},h("span",{class:"lbl",text:"Entregue no"}),segLojas(transfPara,l=>{ transfPara=l; },"Entregue no"))) : null;
   if(transf){ ok.textContent="Finalizar transferência"; box.remove(); linhaOk.style.gridTemplateColumns="1fr"; }
   else atuBotoesDin();
+  abrirSheet.aoFechar=()=>{ try{ sessionStorage.removeItem("movvi.finalizando"); }catch(e){} };
   const fechar=abrirSheet(transf?"Finalizar transferência":"Finalizar entrega",
     transf?[resumo,blocoTransf,box,blocoAd,blocoObsFin,msg,linhaOk]:[resumo,blocoReceita,blocoPag,blocoObsFin,blocoAd,blocoDinParc,msg,linhaOk]);
   if(op&&op.direto){   // finaliza na hora: a tela fica escondida e só aparece se faltar alguma coisa
@@ -10109,9 +10124,13 @@ $("#acDe").value=periodo("mes")[0]; $("#acAte").value=hoje();
       else if(v && v.ativo!==false){ S.modo="entregador"; S.eu=v.equipeId; S.euNome=v.nome||"Entregador"; S.euTaxa=num(v.taxa); S.euSemAdicional=!!v.semAdicional; S.euAcessoCentral=!!v.acessoCentral; if(!v.acessoCentral) try{ sessionStorage.removeItem("movvi.centralPedidos"); }catch(e){} S.euFechamento=v.fechamento==="mensal"?"mensal":"semanal"; S.euGrupo=v.grupo==="outros"?"outros":"movvi"; }
       else if(v){ S.modo="desativado"; }
       else { S.modo="semacesso"; }
-      if(antes!==S.modo){ aplicarModo(); assinarOfertas(); if(S.modo==="entregador"||S.modo==="comercio") exigirSenha(S.modo).then(()=>{ setTimeout(saudacaoDoDia,600); setTimeout(novidadesDoApp,3600); }); } else renderQuem();
+      if(antes!==S.modo){ aplicarModo(); assinarOfertas(); if(S.modo==="entregador"||S.modo==="comercio") exigirSenha(S.modo).then(()=>{ setTimeout(saudacaoDoDia,600); setTimeout(novidadesDoApp,3600); setTimeout(retomarFinalizacao,2500); }); } else renderQuem();
       assinarDia();
-    },e=>{ console.warn(e); /* falha de rede ao ler o vínculo: não mostra a tela de "pedir acesso" para quem já é liberado — tenta de novo */ setTimeout(()=>location.reload(),5000); });
+    },e=>{ console.warn(e);
+      /* falha de rede ao ler o vínculo (ex.: voltando da câmera para finalizar com foto): quem já está dentro do app continua
+         como estava — nada de recarregar ou sair da tela. Só na abertura, se ainda não carregou, tenta de novo quando a tela estiver à vista. */
+      if(S.modo==="entregador"||S.modo==="comercio"||S.modo==="desativado") return;
+      setTimeout(()=>{ if(S.modo==="carregando" && document.visibilityState==="visible" && !document.querySelector(".sheet,[role=dialog]")) location.reload(); },8000); });
   }
   use("assets").then(a=>{ if(a) S.assets=a;
     if(a && S.admin) db.doc("config/fotos").onSnapshot(sn=>{ const d=sn.exists?(sn.data()||{}):{}; if(num(d.dias)>0) S.fotosDias=Math.round(num(d.dias)); avisarFotosAntigas(); },()=>avisarFotosAntigas());
