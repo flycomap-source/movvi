@@ -5811,6 +5811,14 @@ function abrirPedido(p,arquivoComanda,pre){
     ...((novo||aguardandoEnt)?[h("option",{value:"__movvi",text:"Enviar só para o grupo Movvi+"})]:[]),
     ...ativos().map(e=>h("option",{value:e.id,text:e.nome+(e.uid?"":" (sem acesso ao app)")})));
   fEnt.value=p.entregadorId||(p.soGrupo==="movvi"?"__movvi":"");
+  // escolheu a rota de um entregador: o pedido já vai só para ele (o campo do entregador acompanha)
+  fRota.addEventListener("change",()=>{
+    const r=fRota.value?rotasDisponiveis().find(x=>x.id===fRota.value):null;
+    const entR=r&&r.tipo==="ativa"&&r.paradas&&r.paradas[0]?r.paradas[0].entregadorId:"";
+    if(entR){ if(![...fEnt.options].some(o=>o.value===entR)) fEnt.append(h("option",{value:entR,text:nomeEnt(entR)})); fEnt.value=entR; fEnt.disabled=true; fEnt.title="Definido pela rota escolhida"; }
+    else { fEnt.disabled=false; fEnt.title=""; if(r) fEnt.value=""; }
+    try{ fEnt.dispatchEvent(new Event("change")); }catch(e){}
+  });
   const fObs=h("textarea",{id:"pObs",placeholder:"Ex.: apartamento 202, ligar ao chegar"});
   fObs.value=p.obs||"";
   const segBtns={};
