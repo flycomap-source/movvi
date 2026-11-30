@@ -2834,7 +2834,8 @@ function rodapePag(p){
   const tr=!e?trocoDe(p):0;
   return h("div",{class:"ped-pe",style:"flex-wrap:wrap"},
     h("div",{style:"display:flex;flex-direction:column;gap:1px"},
-      h("span",{class:"muted",style:"font-size:13px"},"Pedido ",h("b",{class:"ped-nro num",text:p.numero?"#"+p.numero:"—"})),
+      h("span",{class:"muted",style:"font-size:13px"},"Pedido ",h("b",{class:"ped-nro num",text:p.numero?"#"+p.numero:"—"}),
+        p.pedidoComercio?h("span",null," · Pedido da empresa ",h("b",{class:"num",style:"color:var(--royal)",text:String(p.pedidoComercio)})):null),
       (()=>{ // pedido com troco: mostra o valor cheio (o que o cliente paga em dinheiro) para facilitar a conferência
         const cheio = p.pagamento==="dinheiro" && S.modo!=="entregador" ? Math.max(num(p.trocoPara), e && num(p.trocoDevolver)>0 ? dinheiroDoPedido(p) : 0) : 0;   // entregador vê o total com troco só ao finalizar
         const temTroco = cheio>v+0.009;
@@ -2948,6 +2949,7 @@ const COLUNAS=[
   {k:"hora",t:"Hora",w:"62px",cen:1,com:1},
   {k:"coleta",t:"Coleta",w:"minmax(110px,1fr)",cen:1,com:0},
   {k:"pedido",t:"Pedido",w:"80px",cen:1,com:1},
+  {k:"pedEmp",t:"Pedido da empresa",w:"118px",cen:1,com:1},
   {k:"end",t:"Endereço",w:"minmax(170px,2fr)",cen:1,com:1},
   {k:"bairro",t:"Bairro",w:"minmax(90px,1fr)",cen:1,com:1},
   {k:"cliente",t:"Cliente",w:"minmax(120px,1.2fr)",cen:1,com:1},
@@ -2961,7 +2963,7 @@ const COLUNAS=[
   {k:"atend",t:"Atendente",w:"minmax(90px,1fr)",cen:1,com:1},
   {k:"acoes",t:"",w:"150px",cen:1,com:1,fixa:1}
 ];
-const COLS_PADRAO={cen:["sit","hora","coleta","end","pag","valor","ent","taxa","taxaEnt","acoes"],com:["sit","hora","pedido","end","pag","valor","ent","taxaEnt","acoes"]};
+const COLS_PADRAO={cen:["sit","hora","coleta","pedido","pedEmp","end","pag","valor","ent","taxa","taxaEnt","acoes"],com:["sit","hora","pedido","pedEmp","end","pag","valor","ent","taxaEnt","acoes"]};
 const perfilCols=()=>comercio()?"com":"cen";
 function colunasDisponiveis(){ const pf=perfilCols(); return COLUNAS.filter(c=>c[pf]); }
 function colunasEscolhidas(){
@@ -2969,7 +2971,11 @@ function colunasEscolhidas(){
   let l=null; try{ l=JSON.parse(localStorage.getItem("movvi.colunas."+pf)||"null"); }catch(e){}
   if(!Array.isArray(l)||!l.length) l=COLS_PADRAO[pf];
   // coluna nova "Valor" (valor da venda): entra uma vez para quem já tinha escolhido as colunas
-  else if(!l.includes("valor") && localStorage.getItem("movvi.colunas.valorNovo."+pf)!=="1"){ l=[...l,"valor"]; try{ localStorage.setItem("movvi.colunas.valorNovo."+pf,"1"); localStorage.setItem("movvi.colunas."+pf,JSON.stringify(l)); }catch(e){} }
+  else {
+    // colunas novas entram uma vez para quem já tinha escolhido as colunas: "Valor" e "Pedido / Pedido da empresa"
+    [["valor",["valor"]],["pedEmp",["pedido","pedEmp"]]].forEach(([nova,ks])=>{
+      if(!l.includes(nova) && localStorage.getItem("movvi.colunas."+nova+"Novo."+pf)!=="1"){ l=[...l,...ks.filter(k=>!l.includes(k))];
+        try{ localStorage.setItem("movvi.colunas."+nova+"Novo."+pf,"1"); localStorage.setItem("movvi.colunas."+pf,JSON.stringify(l)); }catch(e){} } }); }
   l=l.filter(k=>disp.includes(k)); if(!l.includes("acoes")) l.push("acoes");
   return disp.filter(k=>l.includes(k));   // sempre na ordem padrão das colunas
 }
@@ -3036,6 +3042,7 @@ function linhaPedido(p,opt){
     const bTr=(opt&&opt.semTroco)?null:botaoTrocoPix(p); if(!bTr) return base;
     return h("span",{class:"c",style:"display:flex;flex-direction:column;align-items:center;gap:4px"},base,bTr); });
   faz("valor",()=>celValorVenda(p));
+  faz("pedEmp",()=>cel(p.pedidoComercio?String(p.pedidoComercio):"—","num forte"));
   faz("bairro",()=>cel(bairroDoPedido(p)||""));
   faz("cliente",()=>cel(p.cliente||""));
   faz("tel",()=>cel(p.telefone?telComDDD(p.telefone):"","num"));
@@ -3250,6 +3257,7 @@ function cartaoSolicitacaoLoja(p){
     faz("tel",()=>cel(rota?"":(p.telefone?telComDDD(p.telefone):""),"num"));
     faz("pag",()=>cel(pag,p.pagamento==="dinheiro"?"din":""));
     faz("valor",()=>celValorVenda(p));
+    faz("pedEmp",()=>cel(p.pedidoComercio?String(p.pedidoComercio):"—","num forte"));
     faz("ent",()=>h("span",{class:"c"},sel));
     faz("taxa",()=>cel(num(p.taxaCobrada)?fmt(p.taxaCobrada):"","num r"));
     faz("taxaEnt",()=>{ let g; try{ g=partesGanho(p); }catch(e){ g={base:TAXA_MINIMA,total:TAXA_MINIMA,adic:0,bonus:0}; }
@@ -5770,7 +5778,7 @@ const PROMPT_COMANDA =
   "se a mensagem não falar de valor nem de forma de pagamento, use pagamento = \"pago\" e valor = 0. "+
   "Regras: "+
   "empresa = nome do comércio (ex.: em \"Filial: 2 - DROGARIA CANAAN - LJ02 - UNAI\" responda \"Drogaria Canaan\") Se aparecer MOURA INFORMÁTICA, PET STOP, PETSTOP ou HOSPITAL VETERINÁRIO em qualquer parte da comanda, responda \"Pet Stop\". "+
-  "pedidoComercio = número do pedido/comanda do comércio (campo \"Pedido No\"), como impresso. "+
+  "pedidoComercio = SEMPRE leia o número do pedido da comanda do comércio (campo \"Pedido No\", perto de Filial e Data Pedido; ex.: \"02710949\"), exatamente como impresso, com os zeros da frente; nunca confunda com \"OS No\" (ordem de serviço) nem com o código do cliente. "+
   "atendente = nome do atendente/vendedor/operador impresso no topo da comanda (campos como \"Atendente\", \"Vendedor\", \"Operador\" ou \"Usuário\"), só o nome, sem o código; vazio se não houver. "+
   "codigoCliente = código do cliente no sistema do comércio (o número impresso logo antes do nome do cliente). "+
   "cliente = nome do cliente impresso no cabeçalho. clienteDoEndereco = nome de quem recebe, escrito junto do endereço de entrega nas observações (ex.: \"para Dona Natália\"); vazio se não houver. "+
