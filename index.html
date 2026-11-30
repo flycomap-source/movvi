@@ -6813,6 +6813,7 @@ function abrirDetalhes(p){
   add("Atendente",p.atendente);
   add("Pagamento",p.pagamento==="dinheiro"?(p.status==="entregue"?"Recebido ":"Receber ")+fmt(dinheiroDoPedido(p))+" (dinheiro)":p.pagamento==="convenio"?"Convênio · assinar nota"+(num(p.valorNota)?" de "+fmt(p.valorNota):""):p.pagamento==="cartao"?"Cartão"+(num(p.valorCartao)?" · "+fmt(p.valorCartao):""):(PAG[p.pagamento]||""));
   add("Pedido",p.numero?"#"+p.numero:"");
+  add("Pedido da empresa",p.pedidoComercio?String(p.pedidoComercio):"",true);
   add("Data",p.data?diaCurto(p.data):"");
   add("Coleta",p.coletaEndereco);
   add("Código do cliente",p.clienteCodigo);
