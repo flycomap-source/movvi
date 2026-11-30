@@ -4142,6 +4142,14 @@ function bairrosConhecidos(){
 }
 let _bairrosNorm=null,_bairrosNormEm=0;
 function bairrosNormalizados(){ const ag=Date.now(); if(!_bairrosNorm || ag-_bairrosNormEm>20000){ _bairrosNorm=bairrosConhecidos().map(b=>[b,normBairro(b)]).filter(x=>x[1].trim()); _bairrosNormEm=ag; } return _bairrosNorm; }
+/* bairro pela rua: o servidor aprendeu com todo o histórico de entregas qual bairro cada rua costuma ter */
+const cacheRuaBairro={};
+async function bairroDaRua(end){
+  const k=String(end||"").trim().toLowerCase(); if(k.length<5) return "";
+  if(k in cacheRuaBairro) return cacheRuaBairro[k];
+  const sb=window.movviSupabase; if(!sb) return "";
+  try{ const {data,error}=await sb.rpc("bairro_da_rua",{p_end:end}); const b=(!error&&data)?String(data):""; cacheRuaBairro[k]=b; return b; }catch(e){ return ""; }
+}
 function bairroNoEndereco(end){ const alvo=normBairro(end||""); let melhor="",tam=0; bairrosNormalizados().forEach(([b,n])=>{ if(alvo.includes(n) && n.length>tam){ melhor=b; tam=n.length; } }); return melhor; }
 /* campo de bairro com lista para escolher: ao tocar mostra os bairros cadastrados; digitando, filtra */
 function comListaBairros(inp){
@@ -5875,6 +5883,10 @@ function abrirPedido(p,arquivoComanda,pre){
   datalistBairros();
   const fBairro=h("input",{class:"inp",id:"pBairro",list:"dlBairros",autocomplete:"off",placeholder:"Bairro (obrigatório)",value:p.bairro||(p.endereco?bairroDoPedido(p):"")||bairroNoEndereco(p.endereco)||""});
   fEnd.addEventListener("change",()=>{ if(!fBairro.value.trim()){ const b=bairroNoEndereco(fEnd.value); if(b){ fBairro.value=b; fBairro.dispatchEvent(new Event("change")); } } });
+  // rua já conhecida do histórico de entregas: o bairro vem sozinho (ex.: "José Marciano Pinto 218" → Loteamento Setúbal)
+  { let tRua=0; const pelaRua=()=>{ clearTimeout(tRua); tRua=setTimeout(async()=>{ if(fBairro.value.trim() || !fEnd.value.trim()) return;
+        const b=await bairroDaRua(fEnd.value); if(b && !fBairro.value.trim()){ fBairro.value=b; fBairro.dispatchEvent(new Event("change")); toast("Bairro pelo histórico: "+b); } },700); };
+    fEnd.addEventListener("input",pelaRua); fEnd.addEventListener("change",pelaRua); setTimeout(pelaRua,300); }
   const taxaPeloBairro=()=>{ try{ if(central() && !taxaMexida && ehDelivery(fEmp.value) && fBairro.value.trim()) fTaxa.value=fmtInput(taxaBairroDelivery(fBairro.value)); try{ atuBonus(); }catch(e){} }catch(e){} };
   fBairro.addEventListener("change",taxaPeloBairro); fBairro.addEventListener("input",taxaPeloBairro);
   // bônus para o entregador (central): entregador (75% da taxa) | bônus % | total
