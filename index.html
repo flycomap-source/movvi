@@ -501,6 +501,8 @@ body .solic-loja .loja{color:var(--ink)}
         <button type="button" data-m="periodo" aria-pressed="false">Período</button>
       </div>
       <div class="campo" id="fatMesCampo"><label for="fatMes">Mês</label><input class="inp" type="month" id="fatMes"></div>
+      <div class="campo" id="fatDiaCampo" hidden><label for="fatDia">Dia</label><input class="inp" type="date" id="fatDia"></div>
+      <div class="campo" id="fatSemCampo" hidden><label for="fatSem">Semana</label><select class="inp" id="fatSem"></select></div>
       <div class="linha" id="fatPeriodo" hidden>
         <div class="campo"><label for="fatDe">De</label><input class="inp" type="date" id="fatDe"></div>
         <div class="campo"><label for="fatAte">Até</label><input class="inp" type="date" id="fatAte"></div>
@@ -7157,7 +7159,9 @@ function prepararFatura(){
   $("#fatQuemCampo").hidden=din||!central();
   $("#fatModo").hidden=din||!central(); if(!central()) fatModo="semana";
   $("#fatModo").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===fatModo)));
-  $("#fatMesCampo").hidden=din||fatModo==="periodo"; $("#fatPeriodo").hidden=din||fatModo!=="periodo";
+  $("#fatMesCampo").hidden=din||fatModo==="periodo"||fatModo==="dia"; $("#fatPeriodo").hidden=din||fatModo!=="periodo";
+  $("#fatDiaCampo").hidden=din||fatModo!=="dia"; if(!$("#fatDia").value) $("#fatDia").value=hoje(); $("#fatDia").max=hoje();
+  $("#fatSemCampo").hidden=din||fatModo!=="semana"; montarSemanasFat();
   if(!$("#fatDe").value){ $("#fatDe").value=hoje(); $("#fatAte").value=hoje(); }
   $("#fatEyebrow").textContent=din?"Fechamento semanal":{dia:"Fechamento por dia",semana:"Fechamento semanal",mes:"Fechamento do mês",periodo:"Fechamento por período"}[fatModo];
   $("#fatDica").textContent={dia:"Fechamento por dia: cada dia do mês tem a sua fatura. Pague o dia que quiser.",semana:"Fechamento semanal: cada semana vai de segunda a domingo e fecha no domingo.",mes:"Fechamento do mês inteiro, de uma vez.",periodo:"Escolha os dias (por exemplo 2 ou 3 dias) e feche a fatura desse período."}[fatModo];
@@ -7176,7 +7180,25 @@ function prepararFatura(){
   calcularFatura();
 }
 $("#fatQuem").addEventListener("change",calcularFatura);
-$("#fatMes").addEventListener("change",calcularFatura);
+$("#fatMes").addEventListener("change",()=>{ montarSemanasFat(); calcularFatura(); });
+$("#fatDia").addEventListener("change",calcularFatura);
+$("#fatSem").addEventListener("change",calcularFatura);
+/* semana: escolher uma semana do mês (ou ver todas) */
+function montarSemanasFat(){
+  const sel=$("#fatSem"), mes=$("#fatMes").value; if(!mes) return;
+  if(sel.dataset.mes===mes && sel.options.length) return;
+  const atual=sel.dataset.mes===mes?sel.value:"", t=hoje();
+  const ws=semanasDoMes(mes);
+  sel.replaceChildren(h("option",{value:"",text:"Todas as semanas do mês"}),...ws.map(([a,f],i)=>h("option",{value:String(i),text:"Semana "+(i+1)+" · "+diaCurto(a)+" a "+diaCurto(f)+(a<=t&&t<=f?" (atual)":"")})));
+  sel.dataset.mes=mes; sel.value=atual;
+}
+/* título do total de cima conforme o botão escolhido */
+function rotuloTotalFat(soAberto){
+  if(fatModo==="dia") return "Total do dia";
+  if(fatModo==="semana" && $("#fatSem").value!=="") return soAberto?"Em aberto na semana":"Total da semana";
+  if(soAberto) return "Total em aberto";
+  return fatModo==="periodo"?"Total do período":"Total do mês";
+}
 /* fechar a fatura por dia, semana, mês ou um período escolhido (2, 3 dias…) */
 let fatModo="semana";
 $("#fatModo").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ fatModo=b.dataset.m; prepararFatura(); }));
@@ -7188,11 +7210,11 @@ function intervalosFatura(mes){
   const t=hoje();
   if(fatModo==="periodo"){ const de=$("#fatDe").value, ate=$("#fatAte").value; if(!de||!ate) return [];
     return [[de,ate,de===ate?"Dia "+diaCurto(de):"Período · "+diaCurto(de)+" a "+diaCurto(ate)]]; }
+  if(fatModo==="dia"){ const d=$("#fatDia").value||t; return [[d,d,(d===t?"Hoje · ":d===somaDias(t,-1)?"Ontem · ":"")+diaSemana(d)+", "+diaCurto(d)]]; }
   if(!mes) return [];
   const [y,m]=mes.split("-").map(Number), ini=mes+"-01", fim=isoDia(new Date(y,m,0));
   if(fatModo==="mes") return [[ini,fim,"Mês · "+new Date(y,m-1,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"})]];
-  if(fatModo==="dia"){ const out=[]; for(let d=fim<t?fim:t; d>=ini; d=somaDias(d,-1)) out.push([d,d,(d===t?"Hoje · ":d===somaDias(t,-1)?"Ontem · ":"")+diaSemana(d)+", "+diaCurto(d)]); return out; }
-  return semanasDoMes(mes).map(([a,f],i)=>[a,f,"Semana "+(i+1)+" · "+diaCurto(a)+" a "+diaCurto(f)]);
+  return semanasDoMes(mes).map(([a,f],i)=>[a,f,"Semana "+(i+1)+" · "+diaCurto(a)+" a "+diaCurto(f)]).filter((w,i)=>$("#fatSem").value===""||String(i)===$("#fatSem").value);
 }
 async function calcularFatura(){
   const out=$("#fatResultado"); out.replaceChildren();
@@ -7280,7 +7302,7 @@ async function calcularFatura(){
   const tot=(rot,val,cls)=>h("div",{class:"tot"+(cls?" "+cls:"")},h("span",{text:rot}),h("b",{class:"num",text:val}));
   const kpi=(rot,val,cls)=>h("div",{class:"kpi"+(cls?" "+cls:"")},h("span",{text:rot}),h("b",{class:"num",text:val}));
   $("#fatCards").replaceChildren(...[
-    kpi(soAberto?"Total em aberto":fatModo==="periodo"?"Total do período":"Total do mês",fmt(total),"destaque"),
+    kpi(rotuloTotalFat(soAberto),fmt(total),"destaque"),
     kpi(porSemana?(com?"A receber (semanas fechadas)":central()?"A pagar (semanas fechadas)":"A receber (semanas fechadas)"):(com?"A receber":"A pagar"),fmt(aPagar)),
     kpi(com?"Já recebido":"Já pago",fmt(pagoTot)),
     porSemana?kpi("Semana em andamento",fmt(emAndamento)):kpi("Entregas",String(linhas.reduce((s2,w)=>s2+w.itens.length,0))),
@@ -7344,7 +7366,7 @@ async function calcularFaturaGeral(out,com,mes){
   const soma=f=>linhas.reduce((s,l)=>s+l[f],0);
   const kpi=(rot,val,cls)=>h("div",{class:"kpi"+(cls?" "+cls:"")},h("span",{text:rot}),h("b",{class:"num",text:val}));
   cardsEl.replaceChildren(...[
-    kpi(soAberto?"Total em aberto":fatModo==="periodo"?"Valor total do período":"Valor total do mês",fmt(soma("total")),"destaque"),
+    kpi(rotuloTotalFat(soAberto),fmt(soma("total")),"destaque"),
     kpi(porSemana?(com?"A receber (semanas fechadas)":"A pagar (semanas fechadas)"):(com?"A receber":"A pagar"),fmt(soma("aPagar"))),
     kpi(com?"Já recebido":"Já pago",fmt(soma("pago"))),
     porSemana?kpi("Semana em andamento",fmt(soma("andamento"))):null,
@@ -7361,7 +7383,7 @@ async function calcularFaturaGeral(out,com,mes){
       h("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center"},st,
         h("span",{class:"quem-ped",text:l.n+(l.n===1?" entrega":" entregas")+(l.pago?" · "+(com?"recebido ":"pago ")+fmt(l.pago):"")})));
     card.addEventListener("click",()=>escolher(l)); return card;
-  }):[h("p",{class:"muted",style:"margin:0",text:soAberto?"Nenhuma fatura em aberto. Tudo pago ✓":fatModo==="periodo"?"Nenhuma entrega neste período.":"Nenhuma entrega neste mês."})]));
+  }):[h("p",{class:"muted",style:"margin:0",text:soAberto?"Nenhuma fatura em aberto. Tudo pago ✓":fatModo==="periodo"?"Nenhuma entrega neste período.":fatModo==="dia"?"Nenhuma entrega neste dia.":"Nenhuma entrega neste mês."})]));
 }
 /* ---------- FATURAS FECHADAS: aviso e "foi pago?" (entregador e comércio) ---------- */
 function ultimaSemanaFechada(){ const t=hoje(), d=deIso(t).getDay(); const f=somaDias(t,-(d===0?7:d)); return [somaDias(f,-6),f]; }
