@@ -2276,6 +2276,27 @@ function renderPedidosAgora(){
         cs.forEach((c,i)=>{ if(i===0){ c.classList.add("topo-monte"); return; } c.classList.add("atras"); });
         // ‹ 1 de 4 › : passa para a próxima / anterior do monte
         const vai=d=>{ const n=minhas.length, alvo=minhas[(d+n)%n]; S.baralhoTopo=alvo&&alvo._path; renderPedidos(); };
+        // passar o dedo no card para o lado: joga o card e mostra a próxima (esquerda) ou a anterior (direita)
+        const topo=cs[0];
+        if(topo){ topo.style.touchAction="pan-y";
+          let x0=0,y0=0,dx=0,arrastando=false,decidido=false,ptr=null;
+          topo.addEventListener("pointerdown",e=>{ if(e.target.closest(".desl,input,select,textarea,a[href]")) return;
+            x0=e.clientX; y0=e.clientY; dx=0; arrastando=true; decidido=false; ptr=e.pointerId; topo.style.transition="none"; });
+          topo.addEventListener("pointermove",e=>{ if(!arrastando||e.pointerId!==ptr) return;
+            const mx=e.clientX-x0, my=e.clientY-y0;
+            if(!decidido){ if(Math.abs(mx)<10&&Math.abs(my)<10) return; decidido=true; if(Math.abs(my)>Math.abs(mx)){ arrastando=false; return; } deslizando=true; try{ topo.setPointerCapture(ptr); }catch(_){} }
+            dx=mx; topo.style.transform="translateX("+dx+"px) rotate("+(dx/30)+"deg)"; topo.style.opacity=String(Math.max(.35,1-Math.abs(dx)/400)); });
+          const solta=()=>{ if(!arrastando){ return; } arrastando=false;
+            if(!decidido){ return; }
+            const lim=Math.min(110,topo.clientWidth*0.28);
+            topo.style.transition="transform .18s ease-out, opacity .18s";
+            if(Math.abs(dx)>lim){ topo.style.transform="translateX("+(dx>0?1:-1)*(topo.clientWidth+60)+"px) rotate("+(dx>0?12:-12)+"deg)"; topo.style.opacity="0";
+              // não deixa o toque virar clique (abrir detalhes/finalizar)
+              const trava=ev=>{ ev.stopPropagation(); ev.preventDefault(); }; topo.addEventListener("click",trava,{capture:true,once:true});
+              setTimeout(()=>{ fimDeslize(); vai(dx<0?1:-1); },170); }
+            else { topo.style.transform=""; topo.style.opacity=""; if(Math.abs(dx)>6){ const trava=ev=>{ ev.stopPropagation(); ev.preventDefault(); }; topo.addEventListener("click",trava,{capture:true,once:true}); setTimeout(()=>topo.removeEventListener("click",trava,true),300); } setTimeout(fimDeslize,200); } };
+          topo.addEventListener("pointerup",solta); topo.addEventListener("pointercancel",()=>{ arrastando=false; topo.style.transform=""; topo.style.opacity=""; fimDeslize(); });
+        }
         corpo.append(h("div",{class:"passa-monte"},
           h("button",{type:"button","aria-label":"Entrega anterior",onclick:e=>{ e.stopPropagation(); vai(-1); }},"‹"),
           h("span",{class:"num",text:(posTopo+1)+" de "+minhas.length}),
