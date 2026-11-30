@@ -703,9 +703,16 @@ const fmtInput = v => (Number(v)||0) ? (Number(v)).toFixed(2).replace(".",",") :
 function mascaraDinheiro(t){ const d=String(t||"").replace(/\D/g,"").replace(/^0+(?=\d)/,""); if(!d || /^0+$/.test(d)) return "";
   const c=d.padStart(3,"0"), inteiro=c.slice(0,-2).replace(/^0+(?=\d)/,""), cent=c.slice(-2);
   return inteiro.replace(/\B(?=(\d{3})+(?!\d))/g,".")+","+cent; }
-document.addEventListener("input",e=>{ const el=e.target;
-  if(!el || el.tagName!=="INPUT" || el.getAttribute("inputmode")!=="decimal" || el.type==="number" || el.hasAttribute("data-sem-mascara")) return;
-  const novo=mascaraDinheiro(el.value); if(novo!==el.value){ el.value=novo; try{ el.setSelectionRange(novo.length,novo.length); }catch(_){} } },true);
+const ehCampoValor=el=>el && el.tagName==="INPUT" && el.getAttribute("inputmode")==="decimal" && el.type!=="number" && !el.hasAttribute("data-sem-mascara");
+const aplicaMascara=el=>{ const novo=mascaraDinheiro(el.value); if(novo!==el.value){ el.value=novo; try{ el.setSelectionRange(novo.length,novo.length); }catch(_){} } };
+// no celular, alguns teclados (Samsung, Gboard) "compõem" o texto: mexer no campo no meio disso embaralha os números (ex.: 267,45 virava 0,01).
+// Então a máscara espera o teclado terminar (compositionend) e confere de novo ao sair do campo.
+document.addEventListener("input",e=>{ const el=e.target; if(!ehCampoValor(el)) return;
+  if(e.isComposing || el._compondo) return; aplicaMascara(el); },true);
+document.addEventListener("compositionstart",e=>{ if(ehCampoValor(e.target)) e.target._compondo=true; },true);
+document.addEventListener("compositionend",e=>{ const el=e.target; if(!ehCampoValor(el)) return; el._compondo=false; aplicaMascara(el); try{ el.dispatchEvent(new Event("input",{bubbles:true})); }catch(_){} },true);
+// ao sair do campo: se ficou um valor digitado com vírgula/ponto (ex.: "267,45" colado), mantém o valor certo
+document.addEventListener("focusout",e=>{ const el=e.target; if(!ehCampoValor(el)) return; el._compondo=false; aplicaMascara(el); },true);
 // ao entrar no campo, o cursor vai para o fim (os números entram sempre pela direita)
 document.addEventListener("focusin",e=>{ const el=e.target; if(el && el.tagName==="INPUT" && el.getAttribute("inputmode")==="decimal" && el.type!=="number" && !el.hasAttribute("data-sem-mascara"))
   setTimeout(()=>{ try{ el.setSelectionRange(el.value.length,el.value.length); }catch(_){} },0); },true);
