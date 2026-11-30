@@ -797,10 +797,12 @@ function partesGanhoCalc(p){
 function linhasGanhoEnt(p,grande){
   const g=partesGanho(p), pct=num(p.bonusPct)>0?" +"+num(p.bonusPct)+"%":"";
   const lin=(rot,v,cor)=>h("span",{class:"num",style:"font-size:"+(grande==="mini"?"12px":"13px")+";font-weight:800;white-space:nowrap;color:"+(cor||"var(--ink)"),text:rot+" "+fmt(v)});
+  // recado da central sobre o bônus/adicional (ex.: "bônus de R$3 para levar essa entrega sozinha")
+  const rec=String(p.recadoBonus||"").trim()?h("span",{style:"font-size:"+(grande==="mini"?"12px":"13px")+";font-weight:800;color:var(--royal);text-align:right;max-width:240px;overflow-wrap:anywhere;line-height:1.25",text:"💬 "+String(p.recadoBonus).trim()}):null;
   // só a taxa normal: aparece simples, sem destaque
-  if(!(g.bonus>0) && !(g.adic>0)) return [h("span",{class:"num",style:"font-size:"+(grande==="mini"?"13px":"14px")+";font-weight:700;white-space:nowrap;color:var(--ink)",text:"Taxa de entrega "+fmt(g.base)})];
+  if(!(g.bonus>0) && !(g.adic>0)) return [h("span",{class:"num",style:"font-size:"+(grande==="mini"?"13px":"14px")+";font-weight:700;white-space:nowrap;color:var(--ink)",text:"Taxa de entrega "+fmt(g.base)}),rec];
   // com adicional (🔥) e/ou bônus (🤩): destaque com o total em verde
-  return [lin("Taxa de entrega",g.base), g.adic>0?lin("🔥 Adicional",g.adic,"var(--laranja-ink)"):null, g.bonus>0?lin("🤩 Bônus"+pct,g.bonus,"var(--ok)"):null,
+  return [lin("Taxa de entrega",g.base), g.adic>0?lin("🔥 Adicional",g.adic,"var(--laranja-ink)"):null, g.bonus>0?lin("🤩 Bônus"+pct,g.bonus,"var(--ok)"):null, rec,
     h("span",{class:"num",style:"font-size:"+(grande==="mini"?"15px":grande?"20px":"17px")+";font-weight:900;background:var(--ok);color:#fff;border-radius:10px;padding:4px 12px;white-space:nowrap;box-shadow:0 2px 8px rgba(23,132,90,.35)",text:"Total "+fmt(g.total)})];
 }
 /* entregador, na tela de entregas: taxa normal, adicional (se tiver), bônus (se tiver) e o total — tudo no cantinho do cartão */
@@ -5729,6 +5731,7 @@ function abrirPedido(p,arquivoComanda,pre){
   const atuBonus=()=>{ const base=Math.round(Math.max(TAXA_MINIMA,num(fTaxa.value)*PCT_ENTREGADOR)*100)/100, b=Math.max(0,num(fBonus.value));
     vBase.textContent=fmt(base); vTot.textContent=fmt(Math.round(base*(1+b/100)*100)/100); };
   fBonus.addEventListener("input",atuBonus); fTaxa.addEventListener("input",atuBonus);
+  const fRecBonus=h("input",{class:"inp",id:"pRecBonus",maxlength:"120",autocomplete:"off",placeholder:"Ex.: bônus de R$3 para levar essa entrega sozinha",value:p.recadoBonus||""});
   const linhaBonus=h("div",{class:"campo"},h("label",{for:"pBonus",text:"Valor do entregador · bônus (opcional)"}),
     h("div",{style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},
       h("span",{class:"muted",text:"Entregador"}),vBase,h("span",{class:"muted",text:"+ bônus"}),fBonus,h("span",{text:"%"}),h("span",{class:"muted",text:"= total"}),vTot));
@@ -6118,7 +6121,8 @@ function abrirPedido(p,arquivoComanda,pre){
         h("div",{class:"campo"},h("label",{for:"pColEnd",text:"Endereço de coleta"}),fColEnd))),
       central()?h("div",{class:"campo"},h("label",{for:"pTaxa",text:"Taxa da entrega cobrada da empresa (R$)"}),fTaxa):null,
       central()?linhaBonus:null,
-      central()?h("div",{class:"campo"},h("label",{for:"pAdic",text:"Adicionais para o entregador ("+fmt(VALOR_ADICIONAL)+" cada)"}),fAdic):null),
+      central()?h("div",{class:"campo"},h("label",{for:"pAdic",text:"Adicionais para o entregador ("+fmt(VALOR_ADICIONAL)+" cada)"}),fAdic):null,
+      central()?h("div",{class:"campo"},h("label",{for:"pRecBonus",text:"Recado sobre o bônus/adicional (opcional)"}),fRecBonus):null),
     h("div",{class:"painel"},
       tituloDestino,
       (wrapEntrega=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
@@ -6200,7 +6204,7 @@ function abrirPedido(p,arquivoComanda,pre){
       valorCartao: pag==="cartao" ? num(fCartao.value) : 0,
       pegarReceita: receita, produtosReceita: receita?produtosLidos:[],
       obs:fObs.value.trim(),
-      ...(central()?{adicionais:Math.max(0,Math.min(9,Math.round(num(fAdic.value)))),adicionaisPelaCentral:Math.round(num(fAdic.value))>0}:{}),
+      ...(central()?{adicionais:Math.max(0,Math.min(9,Math.round(num(fAdic.value)))),adicionaisPelaCentral:Math.round(num(fAdic.value))>0,recadoBonus:fRecBonus.value.trim()}:{}),
       ...((central()||S.modo==="entregador") && adicOk===true && adicEscolhido ? {adicionalMotivo:"Bairro "+adicEscolhido.nome, adicionalBairro:adicEscolhido.nome} : {}),
       ...(S.modo==="entregador" && novo && adicOk===true && adicEscolhido ? {adicionais:Math.round(num(adicEscolhido.qtd)),adicionalAConfirmar:num(adicEscolhido.qtd)>0} : {}),
       taxaCobrada: central() ? num(fTaxa.value) : servicoTaxaFixa(servico,pag) ? taxaFixaDe(servico,pag) : comercio() ? num(fTaxa.value) : (novo ? TAXA_PADRAO : num(p.taxaCobrada))
@@ -6659,6 +6663,7 @@ function abrirDetalhes(p){
   if(p.dinheiroCom) add("Dinheiro ficou com",p.dinheiroCom==="central"?"A central":p.dinheiroCom==="fatura"?"O entregador (descontado na fatura dele; a central manda Pix ao comércio)"+(p.pixComercioEnviadoEm?" · Pix enviado":" · Pix pendente"):"O entregador (devolve à loja)");
   add("Obs. do entregador",p.obsFinalizacao,true);
   if(num(p.trocoDevido)) add("Troco ao cliente",fmt(p.trocoDevido)+(p.trocoPendente?" · falta enviar":p.trocoResolvido==="pix"?" · enviado por Pix":" · enviado"),true);
+  if(String(p.recadoBonus||"").trim()) add("Recado do bônus/adicional",String(p.recadoBonus).trim(),true);
   if(p.pixClienteChave||p.pixClienteNome) add("Chave Pix do cliente",(p.pixClienteChave||"—")+(p.pixClienteNome?" · "+p.pixClienteNome:""),true);
   if(p.valorRecebidoEditado) add("Valor recebido alterado",fmt(p.valorReceberOriginal)+" → "+fmt(p.valorRecebidoTotal),true);
   if(p.pagamentoAlterado) add("Anunciado",p.pagamentoAnunciado==="dinheiro"?fmt(p.valorAnunciado)+" (dinheiro)":(PAG[p.pagamentoAnunciado]||""));
