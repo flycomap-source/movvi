@@ -377,8 +377,12 @@ body .solic-loja .loja{color:var(--ink)}
 /* entregador: cards amontoados como baralho (chavinha ao lado de "Minhas entregas") */
 .grupo-corpo.baralho{gap:0;padding-bottom:22px;isolation:isolate}   /* as camadas do monte ficam só aqui dentro: a tela de finalizar abre por cima */
 .grupo-corpo.baralho > .ped{position:relative;transition:transform .2s}
-.grupo-corpo.baralho > .ped.atras{max-height:84px;overflow:hidden;margin-top:-62px;transform:scale(.965);transform-origin:top center;filter:brightness(.9);cursor:pointer;box-shadow:0 6px 14px rgba(0,0,0,.25)}
-.grupo-corpo.baralho > .ped.atras *{pointer-events:none}
+.grupo-corpo.baralho > .ped.atras{display:none}
+/* monte: os outros cards ficam exatamente atrás (só a sombra do monte aparece) */
+.grupo-corpo.baralho > .ped.topo-monte{box-shadow:4px 4px 0 -1px var(--card),4px 4px 0 0 var(--line),8px 8px 0 -1px var(--card),8px 8px 0 0 var(--line)}
+.passa-monte{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:12px}
+.passa-monte button{border:0;background:var(--royal);color:#fff;width:34px;height:30px;border-radius:9px;font-size:18px;font-weight:900;cursor:pointer;line-height:1}
+.passa-monte span{font-size:13px;font-weight:800;color:var(--muted)}
 .chave-baralho{width:34px;height:20px;flex:none;border:0;border-radius:999px;background:var(--line,#cbd5e1);position:relative;cursor:pointer;padding:0;opacity:.75}
 .chave-baralho::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
 .chave-baralho[aria-pressed="true"]{background:var(--royal);opacity:1}
@@ -1672,8 +1676,8 @@ function novidadesDoApp(){
     h("div",{style:"background:var(--card,#fff);border-radius:22px;padding:22px 20px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.25)"},
       h("h2",{style:"margin:0;font-family:var(--f-display);font-size:22px;color:var(--royal);text-align:center",text:"O app foi atualizado ✨"}),
       it("📦🧭","Agora suas entregas mostram a ordem que a central organizou: qual coletar primeiro (📦) e qual entregar primeiro (🧭)."),
-      it("🃏","Ao lado de “Minhas entregas” tem uma chavinha nova. Ligando ela, os cards ficam amontoados como um baralho: a entrega da vez fica na frente e as outras atrás."),
-      it("👆","No monte, toque na beirada de um card de trás para trazer ele para a frente. Desligue a chavinha para voltar à lista normal."),
+      it("🃏","Ao lado de “Minhas entregas” tem uma chavinha nova. Ligando ela, os cards ficam um em cima do outro, como um baralho: só a entrega da vez aparece."),
+      it("👆","No monte, use as setinhas ‹ › embaixo do card para passar para a próxima entrega. Desligue a chavinha para voltar à lista normal."),
       ok));
   ok.addEventListener("click",()=>caixa.remove());
   document.body.append(caixa);
@@ -2248,7 +2252,8 @@ function renderPedidosAgora(){
     const emBaralho=ls.get("movvi.baralho")==="1";
     const chave=h("button",{class:"chave-baralho",type:"button","aria-pressed":String(emBaralho),"aria-label":"Amontoar as entregas",title:"Amontoar as entregas"});
     chave.addEventListener("click",e=>{ e.stopPropagation(); ls.set("movvi.baralho",emBaralho?"0":"1"); S.baralhoTopo=null; renderPedidos(); });
-    if(emBaralho && minhas.length>1 && S.baralhoTopo){ const i=minhas.findIndex(x=>x._path===S.baralhoTopo); if(i>0) minhas.unshift(...minhas.splice(i,1)); }
+    let posTopo=0;   // monte: gira a lista para começar na entrega escolhida (a ordem da rota continua a mesma)
+    if(emBaralho && minhas.length>1 && S.baralhoTopo){ const i=minhas.findIndex(x=>x._path===S.baralhoTopo); if(i>0){ posTopo=i; minhas.push(...minhas.splice(0,i)); } }
     caixa("minhas","Minhas entregas",minhas.length,"var(--royal)",corpo=>{
       const g={};
       grupos.coletar.filter(p=>!p.rotaId).forEach(p=>{ const k=p.coletaEmpresa||p.coletaEndereco||"Mesmo local"; (g[k]=g[k]||[]).push(p); });
@@ -2268,9 +2273,13 @@ function renderPedidosAgora(){
       if(emBaralho && minhas.length>1){
         corpo.classList.add("baralho");
         const cs=[...corpo.children].filter(c=>c.classList.contains("ped"));
-        cs.forEach((c,i)=>{ c.style.zIndex=String(cs.length-i); if(i===0) return; c.classList.add("atras");
-          // toque num card de trás: ele vem para a frente do monte
-          c.addEventListener("click",e=>{ e.preventDefault(); e.stopPropagation(); S.baralhoTopo=minhas[i]._path; renderPedidos(); },true); });
+        cs.forEach((c,i)=>{ if(i===0){ c.classList.add("topo-monte"); return; } c.classList.add("atras"); });
+        // ‹ 1 de 4 › : passa para a próxima / anterior do monte
+        const vai=d=>{ const n=minhas.length, alvo=minhas[(d+n)%n]; S.baralhoTopo=alvo&&alvo._path; renderPedidos(); };
+        corpo.append(h("div",{class:"passa-monte"},
+          h("button",{type:"button","aria-label":"Entrega anterior",onclick:e=>{ e.stopPropagation(); vai(-1); }},"‹"),
+          h("span",{class:"num",text:(posTopo+1)+" de "+minhas.length}),
+          h("button",{type:"button","aria-label":"Próxima entrega",onclick:e=>{ e.stopPropagation(); vai(1); }},"›")));
       }
     },[rotaPraArrumar?btRota:null,minhas.length>1?chave:null].filter(Boolean));
     // finalizadas dele só em Hoje, Ontem ou no dia do calendário (em Últimas 3h não aparecem, para não confundir com entrega em andamento)
