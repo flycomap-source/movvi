@@ -375,7 +375,7 @@ body .solic-loja .loja{color:var(--ink)}
 .grupo-corpo{display:flex;flex-direction:column;gap:12px;padding:0 0 14px}
 .grupo.fechado .grupo-corpo{display:none}
 /* entregador: cards amontoados como baralho (chavinha ao lado de "Minhas entregas") */
-.grupo-corpo.baralho{gap:0;padding-bottom:22px}
+.grupo-corpo.baralho{gap:0;padding-bottom:22px;isolation:isolate}   /* as camadas do monte ficam só aqui dentro: a tela de finalizar abre por cima */
 .grupo-corpo.baralho > .ped{position:relative;transition:transform .2s}
 .grupo-corpo.baralho > .ped.atras{max-height:84px;overflow:hidden;margin-top:-62px;transform:scale(.965);transform-origin:top center;filter:brightness(.9);cursor:pointer;box-shadow:0 6px 14px rgba(0,0,0,.25)}
 .grupo-corpo.baralho > .ped.atras *{pointer-events:none}
@@ -2268,7 +2268,7 @@ function renderPedidosAgora(){
       if(emBaralho && minhas.length>1){
         corpo.classList.add("baralho");
         const cs=[...corpo.children].filter(c=>c.classList.contains("ped"));
-        cs.forEach((c,i)=>{ c.style.zIndex=String(100-i); if(i===0) return; c.classList.add("atras");
+        cs.forEach((c,i)=>{ c.style.zIndex=String(cs.length-i); if(i===0) return; c.classList.add("atras");
           // toque num card de trás: ele vem para a frente do monte
           c.addEventListener("click",e=>{ e.preventDefault(); e.stopPropagation(); S.baralhoTopo=minhas[i]._path; renderPedidos(); },true); });
       }
