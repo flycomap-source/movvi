@@ -7263,6 +7263,7 @@ async function calcularFatura(){
         confirma(btS,"Toque de novo para confirmar",()=>marcarComo(w,btS,true));
         btN.addEventListener("click",()=>marcarComo(w,btN,false));
         card.append(h("div",{style:"display:flex;gap:8px"},btS,btN));
+        if(!com){ const pix=(membro(quem)||{}).pix; if(pix) card.append(h("div",{style:"display:flex;gap:8px;align-items:center"},h("span",{class:"muted num",style:"font-size:13px;flex:1;overflow-wrap:anywhere",text:"💠 "+pix}),botaoCopiarPix(pix,nome))); }
       } else {
         const btD=h("button",{class:"btn sec full",type:"button",style:"font-size:13px;padding:8px"},com?"Marcar como não recebido":"Marcar como não pago");
         confirma(btD,"Toque de novo para desfazer o pagamento",()=>marcarComo(w,btD,false));
@@ -7417,6 +7418,14 @@ $("#avisoFatura").addEventListener("click",()=>abrirFaturasFechadas());
 setInterval(()=>verificarFaturasFechadas(),15*60*1000);
 setTimeout(()=>verificarFaturasFechadas(),4000);
 /* semana fechada (entregadores semanais e comércios) + mês fechado (entregadores de fechamento mensal) */
+/* botão "Copiar chave Pix" do entregador (telas de pago / não pago) */
+function botaoCopiarPix(pix,nome){
+  const chave=String(pix||"").trim(); if(!chave) return null;
+  const bt=h("button",{class:"btn sec",type:"button",style:"flex:1;padding:8px 10px;font-size:13px"},"📋 Copiar chave Pix");
+  bt.addEventListener("click",e=>{ e.stopPropagation(); const ok=()=>toast("Chave Pix"+(nome?" de "+nome:"")+" copiada: "+chave);
+    try{ navigator.clipboard.writeText(chave).then(ok,()=>toast(chave)); }catch(_){ toast(chave); } });
+  return bt;
+}
 async function gruposFechados(){
   const [a,f]=ultimaSemanaFechada(), [ma,mf]=ultimoMesFechado();
   const sem=await faturasDaSemana(a,f,false);
@@ -7451,7 +7460,8 @@ async function abrirFaturasFechadas(){
       return h("div",{class:"painel"},
         h("div",{style:"display:flex;justify-content:space-between;gap:10px;align-items:baseline"},h("b",{text:g.nome}),h("b",{class:"num",text:fmt(g.valor)})),
         h("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center"},st,h("span",{class:"quem-ped",text:g.itens.length+(g.itens.length===1?" entrega":" entregas")+(g.mensal?" · mês "+new Date(g.f+"T12:00").toLocaleDateString("pt-BR",{month:"long"})+" (mensal)":"")})),
-        h("div",{style:"display:flex;gap:8px"},btS,btN));
+        h("div",{style:"display:flex;gap:8px"},btS,btN),
+        (!com && !g.pago) ? (()=>{ const pix=(membro(g.quem)||{}).pix; return pix?h("div",{style:"display:flex;gap:8px;align-items:center"},h("span",{class:"muted num",style:"font-size:13px;flex:1;overflow-wrap:anywhere",text:"💠 "+pix}),botaoCopiarPix(pix,g.nome)):null; })() : null);
     }):[h("p",{class:"muted",style:"margin:0",text:"Nenhuma entrega nessa semana."})]));
   };
   try{ grupos=await gruposFechados(); fatCache={f,n:S.equipe.length,em:Date.now(),grupos}; desenhar(); }
