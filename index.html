@@ -7467,10 +7467,20 @@ async function abrirFaturasFechadas(){
   let aba="entregador", grupos=null;
   const seg=h("div",{class:"seg",role:"group",style:"grid-template-columns:1fr 1fr"});
   const lista=h("div",{style:"display:flex;flex-direction:column;gap:8px"},h("p",{class:"muted",style:"margin:0",text:"Carregando…"}));
-  abrirSheet("Faturas fechadas",[h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Semana "+diaCurto(a)+" a "+diaCurto(f)+" (fechou no domingo). Informe se cada fatura foi paga."}),seg,lista]);
+  const dicaFat=h("p",{class:"muted",style:"margin:0;font-size:13px"});
+  abrirSheet("Faturas fechadas",[h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Semana "+diaCurto(a)+" a "+diaCurto(f)+" (fechou no domingo). Escolha: pagar os entregadores ou receber dos comércios."}),seg,dicaFat,lista]);
+  let abaEscolhida=false;
   const desenhar=()=>{
     const nPend=t=>grupos.filter(g=>g.tipo===t&&semResposta(g)).length;
-    seg.replaceChildren(...[["entregador","Entregadores"],["comercio","Comércios"]].map(([k,t])=>h("button",{type:"button","aria-pressed":String(aba===k),onclick:()=>{ aba=k; desenhar(); }},t+(nPend(k)?" ("+nPend(k)+")":""))));
+    // abre direto onde ainda falta responder (ex.: entregadores todos pagos → vai para os comércios)
+    if(!abaEscolhida && !nPend(aba)){ const outra=aba==="entregador"?"comercio":"entregador"; if(nPend(outra)) aba=outra; }
+    const rotulo=k=>{ const n=nPend(k), tem=grupos.some(g=>g.tipo===k);
+      return (k==="entregador"?"🛵 Entregadores · pagar":"🏪 Comércios · receber")+(n?" ("+n+")":tem?" ✓":""); };
+    seg.replaceChildren(...["entregador","comercio"].map(k=>h("button",{type:"button","aria-pressed":String(aba===k),onclick:()=>{ aba=k; abaEscolhida=true; desenhar(); }},rotulo(k))));
+    { const gs0=grupos.filter(g=>g.tipo===aba), n=nPend(aba), feitos=gs0.filter(g=>g.pago).length;
+      dicaFat.textContent=aba==="comercio"
+        ? (n?"Marque o que cada comércio já pagou para a central.":"✓ Tudo recebido dos comércios ("+feitos+" de "+gs0.length+").")
+        : (n?"Marque o que já foi pago a cada entregador.":"✓ Todos os entregadores já foram pagos ("+feitos+" de "+gs0.length+")."); }
     const gs=grupos.filter(g=>g.tipo===aba), com=aba==="comercio";
     lista.replaceChildren(...(gs.length?gs.map(g=>{
       const dec=decisaoFat(g);
