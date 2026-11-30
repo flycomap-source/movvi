@@ -2010,7 +2010,39 @@ function filtrarFonte(col,ps){
   // rota ainda sem entregador: cada parada aparece para o comércio como um pedido aguardando
   if(col==="abertos") ps=ps.flatMap(p=>p.tipo==="rota"?(p.paradas||[]).map((x,i)=>({...x,id:p.id+"-"+(i+1),_path:p._path,data:p.data,coletaEmpresa:p.coletaEmpresa,coletaEndereco:p.coletaEndereco,
     taxaCobrada:p.taxaCobrada,status:"solicitado",criadoEm:p.criadoEm,rotaId:p.id,rotaOrdem:i+1,rotaQtd:(p.paradas||[]).length})):[p]).filter(p=>p.status==="solicitado");
+  // pedidos que o próprio comércio fez: guarda a cópia do entregador/central para mostrar os valores alterados
+  S.espelhoLoja=S.espelhoLoja||{}; const esp={};
+  ps.forEach(p=>{ if(p.origem && p.origem.lojaUid===S.uid && p.origem.pedidoId) esp[p.origem.pedidoId]=p; });
+  S.espelhoLoja[col]=esp;
   return ps.filter(ehDoMeuComercio).map(comoPedidoDaLoja);
+}
+/* comércio: no pedido que ele fez, os valores de dinheiro vêm da cópia do entregador (o que ele recebeu, troco, correções) */
+const CAMPOS_DIN_LOJA=["pagamento","valorDinheiro","valorCartao","valorNota","pagamentoAlterado","pagamentoAnunciado","valorAnunciado","valorRecebidoEditado","valorReceberOriginal","valorRecebidoTotal",
+  "trocoDevido","trocoPendente","trocoResolvido","trocoDevolver","dinheiroCom","obsFinalizacao","registros","entregueEm","fotoId","pagamentoConfirmado"];
+function juntarDia(){
+  const todas=[].concat(...Object.values(S.fontesDia));
+  if(!comercio()){ S.pedidosDia=todas; return; }
+  const esp=Object.assign({},...Object.values(S.espelhoLoja||{}));
+  S.pedidosDia=todas.map(p=>{ if(!p._path||!p._path.startsWith("lojas/")) return p; const e=esp[p.id]; if(!e) return p;
+    const o={...p}; CAMPOS_DIN_LOJA.forEach(k=>{ if(e[k]!==undefined) o[k]=e[k]; }); return o; });
+}
+/* comércio: tudo o que mudou de dinheiro no pedido (forma, valor, troco) e quem mudou */
+function blocoAlteracoesDinheiro(p){
+  if(!comercio()) return null;
+  const linhas=[];
+  if(p.pagamentoAlterado && p.pagamentoAnunciado && p.pagamentoAnunciado!==p.pagamento)
+    linhas.push("Forma de pagamento: "+(PAG[p.pagamentoAnunciado]||p.pagamentoAnunciado)+" → "+(PAG[p.pagamento]||p.pagamento));
+  if(p.valorRecebidoEditado) linhas.push("Valor: "+fmt(num(p.valorReceberOriginal))+" → "+fmt(num(p.valorRecebidoTotal)));
+  else if(p.pagamentoAlterado && p.pagamento==="dinheiro" && num(p.valorAnunciado) && Math.abs(num(p.valorAnunciado)-num(p.valorDinheiro))>0.009)
+    linhas.push("Valor em dinheiro: "+fmt(num(p.valorAnunciado))+" → "+fmt(num(p.valorDinheiro)));
+  if(num(p.trocoDevolver)>0) linhas.push("Troco que volta para a loja: "+fmt(num(p.trocoDevolver)));
+  if(num(p.trocoDevido)>0) linhas.push("Troco do cliente: "+fmt(num(p.trocoDevido))+(p.trocoPendente===false?" · enviado":" · a enviar"));
+  const reg=(Array.isArray(p.registros)?p.registros:[]).filter(r=>/valor|pagamento|dinheiro|troco|R\$/i.test(String(r&&r.acao||"")));
+  reg.forEach(r=>linhas.push((r.em?new Date(r.em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+" · ":"")+String(r.acao)+(r.quem?" ("+r.quem+")":"")));
+  if(!linhas.length) return null;
+  return h("div",{style:"display:flex;flex-direction:column;gap:3px;background:#fff7ed;border:1.5px solid var(--laranja);border-radius:10px;padding:8px 10px;font-size:13.5px"},
+    h("b",{style:"color:var(--laranja-ink);font-size:14px",text:"💵 Valores alterados"}),
+    ...[...new Set(linhas)].map(t=>h("span",{class:"num",style:"overflow-wrap:anywhere",text:t})));
 }
 function assinarDia(forcar){
   if(!S.db || !(central()||comercio()||S.modo==="entregador")){ S.subsDia.forEach(u=>u()); S.subsDia=[]; S.pedidosDia=[]; renderPedidos(); return; }
@@ -2044,14 +2076,14 @@ function assinarDia(forcar){
       }
       primeira=false;
       S.fontesDia[col]=filtrarFonte(col,snap.docs.map(d=>({id:d.id,_path:col+"/"+d.id,...d.data()})));
-      S.pedidosDia=[].concat(...Object.values(S.fontesDia));
+      juntarDia();
       renderPedidos();
     },err=>console.warn(col,err)));
     // central em "Últimas 3 horas" logo depois da meia-noite: inclui as finalizadas de ontem dentro da janela
     if(S.periodo==="3h" && S.dia===hoje() && new Date(Date.now()-3*3600000).toDateString()!==new Date().toDateString()){
       S.subsDia.push(S.db.collection(col).where("data","==",somaDias(hoje(),-1)).onSnapshot(snap=>{
         S.fontesDia[col+"#ontem3h"]=filtrarFonte(col,snap.docs.map(d=>({id:d.id,_path:col+"/"+d.id,...d.data()}))).filter(p=>p.status==="entregue"||p.status==="cancelado"||p.status==="excluido");
-        S.pedidosDia=[].concat(...Object.values(S.fontesDia));
+        juntarDia();
         renderPedidos();
       },err=>console.warn(col+" (ontem)",err)));
     }
@@ -2071,7 +2103,7 @@ function assinarDia(forcar){
       const abertos = col.startsWith("lojas/") ? ["solicitado","aceita","a_caminho","em_rota"] : ["pendente"];
       S.subsDia.push(S.db.collection(col).where("status","in",abertos).onSnapshot(snap=>{
         S.fontesDia[col+"#atras"]=filtrarFonte(col,snap.docs.map(d=>({id:d.id,_path:col+"/"+d.id,...d.data()}))).filter(p=>p.data && p.data<S.dia);
-        S.pedidosDia=[].concat(...Object.values(S.fontesDia));
+        juntarDia();
         renderPedidos();
       },err=>console.warn(col+" (dias anteriores)",err)));
     }
@@ -2895,6 +2927,15 @@ function blocoAdicConfirmar(p,mini){
 }
 /* ===== Lista do computador (linhas) com colunas escolhidas ===== */
 // cada coluna: chave, título, largura no grid, e se aparece para central e/ou comércio
+/* coluna "Valor": o valor da venda que o entregador cobra (e a correção, quando o valor foi alterado) */
+function celValorVenda(p){
+  if(p.pagamento==="pix") return h("span",{class:"c num r",style:"color:var(--ok);font-weight:800",text:"Pago"});
+  const v=valorACobrar(p);
+  if(p.valorRecebidoEditado && Math.abs(num(p.valorReceberOriginal)-num(p.valorRecebidoTotal))>0.009)
+    return h("span",{class:"c num r",style:"display:flex;flex-direction:column;align-items:flex-end;gap:1px",title:"Valor alterado na entrega"},
+      h("s",{class:"muted",style:"font-size:12px",text:fmt(num(p.valorReceberOriginal))}),h("b",{style:"color:var(--laranja-ink)",text:fmt(num(p.valorRecebidoTotal))}));
+  return h("span",{class:"c num r",style:"font-weight:800"+(v?"":";color:var(--muted)"),text:v?fmt(v):"—"});
+}
 const COLUNAS=[
   {k:"sit",t:"Situação",w:"130px",cen:1,com:1},
   {k:"hora",t:"Hora",w:"62px",cen:1,com:1},
@@ -2905,6 +2946,7 @@ const COLUNAS=[
   {k:"cliente",t:"Cliente",w:"minmax(120px,1.2fr)",cen:1,com:1},
   {k:"tel",t:"Telefone",w:"124px",cen:1,com:1},
   {k:"pag",t:"Pagamento",w:"minmax(120px,1fr)",cen:1,com:1},
+  {k:"valor",t:"Valor",w:"104px",cen:1,com:1},
   {k:"ent",t:"Entregador",w:"minmax(130px,170px)",cen:1,com:1},
   {k:"taxa",t:"Taxa",w:"78px",cen:1,com:0},
   {k:"taxaEnt",t:"Taxa entregador",w:"96px",cen:1,com:1},
@@ -2912,13 +2954,15 @@ const COLUNAS=[
   {k:"atend",t:"Atendente",w:"minmax(90px,1fr)",cen:1,com:1},
   {k:"acoes",t:"",w:"150px",cen:1,com:1,fixa:1}
 ];
-const COLS_PADRAO={cen:["sit","hora","coleta","end","pag","ent","taxa","taxaEnt","acoes"],com:["sit","hora","pedido","end","pag","ent","taxaEnt","acoes"]};
+const COLS_PADRAO={cen:["sit","hora","coleta","end","pag","valor","ent","taxa","taxaEnt","acoes"],com:["sit","hora","pedido","end","pag","valor","ent","taxaEnt","acoes"]};
 const perfilCols=()=>comercio()?"com":"cen";
 function colunasDisponiveis(){ const pf=perfilCols(); return COLUNAS.filter(c=>c[pf]); }
 function colunasEscolhidas(){
   const pf=perfilCols(), disp=colunasDisponiveis().map(c=>c.k);
   let l=null; try{ l=JSON.parse(localStorage.getItem("movvi.colunas."+pf)||"null"); }catch(e){}
   if(!Array.isArray(l)||!l.length) l=COLS_PADRAO[pf];
+  // coluna nova "Valor" (valor da venda): entra uma vez para quem já tinha escolhido as colunas
+  else if(!l.includes("valor") && localStorage.getItem("movvi.colunas.valorNovo."+pf)!=="1"){ l=[...l,"valor"]; try{ localStorage.setItem("movvi.colunas.valorNovo."+pf,"1"); localStorage.setItem("movvi.colunas."+pf,JSON.stringify(l)); }catch(e){} }
   l=l.filter(k=>disp.includes(k)); if(!l.includes("acoes")) l.push("acoes");
   return disp.filter(k=>l.includes(k));   // sempre na ordem padrão das colunas
 }
@@ -2984,6 +3028,7 @@ function linhaPedido(p,opt){
   faz("pag",()=>{ const base=(central()&&entregue&&dinPendCentral(p)!==null)?h("span",{class:"c"},botaoDinCentral(p,true)):cel(pag,p.pagamento==="dinheiro"?"din":"");
     const bTr=(opt&&opt.semTroco)?null:botaoTrocoPix(p); if(!bTr) return base;
     return h("span",{class:"c",style:"display:flex;flex-direction:column;align-items:center;gap:4px"},base,bTr); });
+  faz("valor",()=>celValorVenda(p));
   faz("bairro",()=>cel(bairroDoPedido(p)||""));
   faz("cliente",()=>cel(p.cliente||""));
   faz("tel",()=>cel(p.telefone?telComDDD(p.telefone):"","num"));
@@ -3055,6 +3100,7 @@ function cartaoPedidoBase(p){
       botaoTrocoPix(p)),
     p.servicoTipo==="outros"?h("div",{class:"obs",style:"font-style:normal;font-weight:800;color:var(--royal)",text:"➕ "+nomeServico(p)}):null,
     p.obs?h("div",{class:"obs",text:p.obs}):null,
+    blocoAlteracoesDinheiro(p),
     (String(p.recadoBonus||"").trim() && !comercio())?h("div",{style:"display:flex;gap:8px;align-items:flex-start;background:var(--ok-bg);border:1.5px solid var(--ok);border-radius:10px;padding:8px 10px;font-size:15px;font-weight:800;color:var(--ok)"},
       h("span",{style:"font-size:18px;flex:none",text:"🤩"}),h("span",{style:"overflow-wrap:anywhere",text:String(p.recadoBonus).trim()})):null,
     p.obsFinalizacao?h("button",{type:"button",onclick:e=>{ e.stopPropagation(); verObsEntregador(p); },style:"display:flex;gap:8px;align-items:flex-start;text-align:left;width:100%;background:#fef3c7;border:1.5px solid #f59e0b;border-radius:10px;padding:8px 10px;color:#78350f;font:inherit;font-size:14px;cursor:pointer"},
@@ -3196,6 +3242,7 @@ function cartaoSolicitacaoLoja(p){
     faz("cliente",()=>cel(rota?par.map(x=>x.cliente).filter(Boolean).join(", "):(p.cliente||"")));
     faz("tel",()=>cel(rota?"":(p.telefone?telComDDD(p.telefone):""),"num"));
     faz("pag",()=>cel(pag,p.pagamento==="dinheiro"?"din":""));
+    faz("valor",()=>celValorVenda(p));
     faz("ent",()=>h("span",{class:"c"},sel));
     faz("taxa",()=>cel(num(p.taxaCobrada)?fmt(p.taxaCobrada):"","num r"));
     faz("taxaEnt",()=>{ let g; try{ g=partesGanho(p); }catch(e){ g={base:TAXA_MINIMA,total:TAXA_MINIMA,adic:0,bonus:0}; }
