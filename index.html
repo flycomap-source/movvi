@@ -2971,6 +2971,8 @@ function cartaoPedidoBase(p){
       botaoTrocoPix(p)),
     p.servicoTipo==="outros"?h("div",{class:"obs",style:"font-style:normal;font-weight:800;color:var(--royal)",text:"➕ "+nomeServico(p)}):null,
     p.obs?h("div",{class:"obs",text:p.obs}):null,
+    (String(p.recadoBonus||"").trim() && !comercio())?h("div",{style:"display:flex;gap:8px;align-items:flex-start;background:var(--ok-bg);border:1.5px solid var(--ok);border-radius:10px;padding:8px 10px;font-size:15px;font-weight:800;color:var(--ok)"},
+      h("span",{style:"font-size:18px;flex:none",text:"🤩"}),h("span",{style:"overflow-wrap:anywhere",text:String(p.recadoBonus).trim()})):null,
     p.obsFinalizacao?h("button",{type:"button",onclick:e=>{ e.stopPropagation(); verObsEntregador(p); },style:"display:flex;gap:8px;align-items:flex-start;text-align:left;width:100%;background:#fef3c7;border:1.5px solid #f59e0b;border-radius:10px;padding:8px 10px;color:#78350f;font:inherit;font-size:14px;cursor:pointer"},
       h("span",{style:"font-size:18px;flex:none",text:"✉️"}),h("span",{style:"overflow-wrap:anywhere",text:"Obs. do entregador: "+p.obsFinalizacao})):null,
     blocoAdicConfirmar(p),
