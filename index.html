@@ -985,7 +985,7 @@ const S = {
 };
 const central = () => S.modo==="central";
 const comercio = () => S.modo==="comercio";
-const STATUS_LOJA = {solicitado:["Aguardando entregador","pend"],aceita:["Entregador indo coletar",""],a_caminho:["Em rota","" ],entregue:["Entregue","ok"],recusado:["Recusado","acert"]};
+const STATUS_LOJA = {solicitado:["Aguardando entregador","pend"],aceita:["Entregador indo coletar",""],a_caminho:["Em rota","" ],entregue:["Entregue","ok"],recusado:["Recusado","acert"],cancelado:["Cancelado","acert"],excluido:["Excluído","acert"]};
 const membro = id => S.equipe.find(e=>e.id===id);
 const nomeEnt = id => central() ? ((membro(id)||{}).nome || "Sem entregador") : (id===S.eu ? S.euNome : "—");
 const taxaEnt = id => central() ? num((membro(id)||{}).taxa) : (id===S.eu ? num(S.euTaxa) : 0);
@@ -2580,6 +2580,13 @@ async function excluirPedido(p){
   const st={status:"excluido",excluidoEm:new Date().toISOString(),excluidoPor:S.uid||"",statusAntes:p.status||""};
   if((p._path||"").startsWith("abertos/")){ await guardarAberto(p,st); await recolherOfertas(p.id).catch(()=>{}); return; }
   await comRetry(()=>S.db.doc(p._path).update(comRegistro(p,"Pedido excluído",st)));
+  espelharNaLoja(p,{status:"excluido",excluidoEm:st.excluidoEm});
+}
+/* pedido que o comércio fez: cancelado/excluído pela central também sai de "a caminho" no app do comércio */
+function espelharNaLoja(x,st){
+  const o=x&&x.origem; if(!o||!o.lojaUid||!o.pedidoId) return;
+  const agora=new Date().toISOString();
+  S.db.doc("lojas/"+o.lojaUid+"/pedidos/"+o.pedidoId).update(st.status==="cancelado"?{status:"cancelado",canceladoEm:agora}:{status:"excluido",excluidoEm:agora}).catch(()=>{});
 }
 /* recado da central para o entregador: "volte neste endereço para corrigir" (toca, vibra e chega com o app fechado) */
 async function avisarRetorno(x,rot){
@@ -2602,13 +2609,13 @@ function abrirStatus(p){
   // pedido de rota: a central escolhe se muda só esta entrega ou todas as paradas (padrão: só esta)
   let soEsta = grupoRota.length>1;
   let grupo = soEsta?[p]:grupoRota, emRota = grupo.length>1;
-  const sync=(x,st)=>{ if(x.viaOferta) S.db.doc("aceites/"+x.id).update(st).catch(()=>{}); };
+  const sync=(x,st)=>{ if(x.viaOferta) S.db.doc("aceites/"+x.id).update(st).catch(()=>{}); if(st && (st.status==="cancelado"||st.status==="excluido")) espelharNaLoja(x,st); };
   const opcoes=[
     ["Disponível para todos","Tira do entregador e volta para quem aceitar primeiro",null],
     ["Indo coletar","Aceita, a caminho do comércio",{status:"pendente",aceitoEm:p.aceitoEm||agora(),emRotaEm:null,entregueEm:null},{status:"aceita"}],
     ["Em rota","Coletou e saiu para entregar",{status:"pendente",aceitoEm:p.aceitoEm||agora(),emRotaEm:p.emRotaEm||agora(),entregueEm:null},{status:"em_rota"}],
     ["Entregue","Finaliza com o pagamento anunciado",null],
-    ["Cancelar pedido","Vai para Entregas canceladas e aparece no relatório",{status:"cancelado",canceladoEm:agora(),canceladoPor:S.uid||""}]
+    ["Cancelar pedido","Vai para Entregas canceladas e aparece no relatório",{status:"cancelado",canceladoEm:agora(),canceladoPor:S.uid||""},{status:"cancelado"}]
   ];
   const lista=h("div",{style:"display:flex;flex-direction:column;gap:8px"});
   // trocar o entregador
