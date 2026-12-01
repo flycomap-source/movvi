@@ -1000,7 +1000,10 @@ const porNome=(a,b)=>String(a&&a.nome||"").localeCompare(String(b&&b.nome||""),"
 const membro = id => S.equipe.find(e=>e.id===id);
 const nomeEnt = id => central() ? ((membro(id)||{}).nome || "Sem entregador") : (id===S.eu ? S.euNome : "—");
 const taxaEnt = id => central() ? num((membro(id)||{}).taxa) : (id===S.eu ? num(S.euTaxa) : 0);
-const ativos = () => S.equipe.filter(e=>e.ativo!==false);
+/* favoritos (estrela na lista de entregadores) aparecem primeiro em todas as listas de escolha */
+const porFavorito=(a,b)=>(!!b.favorito)-(!!a.favorito)||porNome(a,b);
+const rotEnt = e => (e.favorito?"⭐ ":"")+e.nome;
+const ativos = () => S.equipe.filter(e=>e.ativo!==false).sort(porFavorito);
 function colDe(entId){
   if(comercio()) return "lojas/"+S.uid+"/pedidos";
   if(!central()) return "entregas/"+S.uid+"/pedidos";
@@ -3227,7 +3230,7 @@ function cartaoPedidoBase(p){
 const lojaUidDe = p => p.lojaUid!==undefined ? p.lojaUid : ((p._path||"").startsWith("lojas/") ? p._path.split("/")[1] : "");
 function cartaoSolicitacaoLoja(p){
   const sel=h("select",{class:"inp",id:"des-"+p.id,"aria-label":"Entregador"},h("option",{value:"",text:"Escolher entregador"}),
-    ...ativos().map(e=>h("option",{value:e.id,text:e.nome+(e.uid?"":" (sem acesso ao app)")})));
+    ...ativos().map(e=>h("option",{value:e.id,text:rotEnt(e)+(e.uid?"":" (sem acesso ao app)")})));
   const bt=h("button",{class:"btn",type:"button"},"Designar");
   const rotRec=(p._path||"").startsWith("abertos/")?"Cancelar":"Recusar";
   const rec=h("button",{class:"btn sec",type:"button"},rotRec);
@@ -4801,7 +4804,7 @@ function abrirRota(op){
   let taxaMexida=false; fTaxa.addEventListener("input",()=>{ taxaMexida=true; });
   fEmp.addEventListener("change",()=>{ const e=S.empresas.find(x=>x.id===slug(fEmp.value)); if(e&&e.endereco&&!fCol.value.trim()) fCol.value=e.endereco; const t=taxaComercioPorNome(fEmp.value); if(t!==null&&!taxaMexida) fTaxa.value=fmtInput(t); });
   const fData=h("input",{class:"inp",type:"date",id:"rData",value:S.dia});
-  const fEnt=h("select",{class:"inp",id:"rEnt"},h("option",{value:"",text:"Enviar para todos (quem aceitar primeiro)"}),h("option",{value:"__movvi",text:"Enviar só para o grupo Movvi+"}),...ativos().map(e=>h("option",{value:e.id,text:e.nome+(e.uid?"":" (sem acesso ao app)")})));
+  const fEnt=h("select",{class:"inp",id:"rEnt"},h("option",{value:"",text:"Enviar para todos (quem aceitar primeiro)"}),h("option",{value:"__movvi",text:"Enviar só para o grupo Movvi+"}),...ativos().map(e=>h("option",{value:e.id,text:rotEnt(e)+(e.uid?"":" (sem acesso ao app)")})));
   const caixaParadas=h("div",{style:"display:flex;flex-direction:column;gap:8px"});
   const paradas=[];
   function novaParada(){
@@ -5960,7 +5963,7 @@ function abrirPedido(p,arquivoComanda,pre){
   const fRota=h("select",{class:"inp",id:"pRota"},h("option",{value:"",text:"Pedido sozinho"}),...(novo&&central()?rotasDisponiveis():[]).map(r=>h("option",{value:r.id,text:r.rotulo})));
   const fEnt=h("select",{class:"inp",id:"pEnt"},h("option",{value:"",text:(novo||aguardandoEnt)?"Enviar para todos (quem aceitar primeiro)":"Escolher entregador"}),
     ...((novo||aguardandoEnt)?[h("option",{value:"__movvi",text:"Enviar só para o grupo Movvi+"})]:[]),
-    ...ativos().map(e=>h("option",{value:e.id,text:e.nome+(e.uid?"":" (sem acesso ao app)")})));
+    ...ativos().map(e=>h("option",{value:e.id,text:rotEnt(e)+(e.uid?"":" (sem acesso ao app)")})));
   fEnt.value=p.entregadorId||(p.soGrupo==="movvi"?"__movvi":"");
   // escolheu a rota de um entregador: o pedido já vai só para ele (o campo do entregador acompanha)
   fRota.addEventListener("change",()=>{
@@ -7716,7 +7719,7 @@ async function abrirFaturasFechadas(){
 /* ---------- ACERTO ---------- */
 function prepararAcerto(){
   const sel=$("#acEnt"); const atual=sel.value; setTimeout(()=>atuEscolhas(["acEnt"]),0);
-  sel.replaceChildren(h("option",{value:"",text:"Escolher entregador"}),...S.equipe.map(e=>h("option",{value:e.id,text:e.nome+(e.ativo===false?" (inativo)":"")})));
+  sel.replaceChildren(h("option",{value:"",text:"Escolher entregador"}),...S.equipe.slice().sort(porFavorito).map(e=>h("option",{value:e.id,text:rotEnt(e)+(e.ativo===false?" (inativo)":"")})));
   sel.value=atual||"";
   if(!$("#acDe").value) $("#acDe").value=periodo("mes")[0];
   if(!$("#acAte").value) $("#acAte").value=hoje();
@@ -9556,8 +9559,8 @@ function fechamentoCentral(ent,de,ate){
   return box;
 }
 function abrirVale(de,ate,depois){
-  const ents=(S.equipe||[]).filter(m=>m.ativo!==false && !m.semAdicional).sort((a,b)=>String(a.nome).localeCompare(String(b.nome)));
-  const fEnt=h("select",{class:"inp",id:"valeEnt"},h("option",{value:"",text:"Escolha o entregador"}),...ents.map(m=>h("option",{value:m.id,text:m.nome})));
+  const ents=(S.equipe||[]).filter(m=>m.ativo!==false && !m.semAdicional).sort(porFavorito);
+  const fEnt=h("select",{class:"inp",id:"valeEnt"},h("option",{value:"",text:"Escolha o entregador"}),...ents.map(m=>h("option",{value:m.id,text:rotEnt(m)})));
   const fVal=h("input",{class:"inp num",id:"valeVal",inputmode:"decimal",placeholder:"0,00"});
   const dia=(hoje()>=de && hoje()<=ate)?hoje():ate;
   const fData=h("input",{class:"inp",id:"valeData",type:"date",value:dia});
@@ -9908,6 +9911,10 @@ function editarCliente(c,op){
     }catch(e){ ok.disabled=false; ok.textContent=novo?"Cadastrar cliente":"Salvar alterações"; msg.hidden=false; msg.textContent="Não foi possível salvar ("+(e&&e.code||"erro")+")."; }
   });
 }
+function favoritarEntregador(e){
+  const v=!e.favorito; e.favorito=v; renderEquipe();
+  S.db.collection("equipe").doc(e.id).update({favorito:v}).then(()=>toast(v?"⭐ "+e.nome+" nos favoritos: aparece no topo da lista":e.nome+" saiu dos favoritos")).catch(err=>{ e.favorito=!v; renderEquipe(); toast("Não deu para salvar o favorito. Tente de novo."); });
+}
 function renderEquipe(){
   renderSolicitacoes();
   const box=$("#eqLista"); box.replaceChildren();
@@ -9918,11 +9925,15 @@ function renderEquipe(){
     return;
   }
   const ord=ordemCadastro(S.equipe), q=semAcento($("#eqBusca").value.trim());
-  const l=S.equipe.filter(e=>!q||semAcento(e.nome).includes(q)).sort((a,b)=>(a.ativo===false)-(b.ativo===false)||porNome(a,b));
+  const l=S.equipe.filter(e=>!q||semAcento(e.nome).includes(q)).sort((a,b)=>(a.ativo===false)-(b.ativo===false)||porFavorito(a,b));
   $("#eqTotal").textContent=S.equipe.length+(S.equipe.length===1?" entregador cadastrado":" entregadores cadastrados")+(q?" · "+l.length+" encontrado"+(l.length===1?"":"s"):"");
   l.forEach(e=>{
     box.append(h("button",{class:"eq"+(e.ativo===false?" inativo":""),type:"button",style:"text-align:left;width:100%;align-items:flex-start",onclick:()=>editarEntregador(e)},
       h("div",{class:"ordem num",text:ord.get(e.id)||""}),
+      e.ativo===false?null:h("span",{role:"button",tabindex:"0","aria-label":e.favorito?"Tirar dos favoritos":"Favoritar entregador",title:e.favorito?"Tirar dos favoritos":"Favoritar",
+        style:"flex:none;font-size:22px;line-height:1;padding:2px 4px;cursor:pointer;"+(e.favorito?"":"filter:grayscale(1);opacity:.35"),text:"⭐",
+        onclick:ev=>{ ev.stopPropagation(); ev.preventDefault(); favoritarEntregador(e); },
+        onkeydown:ev=>{ if(ev.key==="Enter"||ev.key===" "){ ev.stopPropagation(); ev.preventDefault(); favoritarEntregador(e); } }}),
       h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm",style:"white-space:normal",text:e.nome}),
         h("div",{class:"muted num",style:"font-size:13px",text:fmt(e.taxa)+" por entrega · "+(e.ativo===false?"bloqueado":e.uid?((S.usuarios||{})[e.uid]?"usuário: "+S.usuarios[e.uid]:"usa o app · ainda sem senha"):"ainda sem acesso ao app")}),
         e.uid&&e.ativo!==false?h("div",{style:"display:flex;gap:6px;margin-top:4px;flex-wrap:wrap"},chip(S.online.has(e.uid)?"on":"",S.online.has(e.uid)?"On-line":"Off-line"),S.disp[e.uid]===false?chip("","Indisponível"):chip("on","Disponível")):null),
