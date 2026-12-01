@@ -2604,17 +2604,31 @@ function espelharNaLoja(x,st){
   S.db.doc("lojas/"+o.lojaUid+"/pedidos/"+o.pedidoId).update(st.status==="cancelado"?{status:"cancelado",canceladoEm:agora}:{status:"excluido",excluidoEm:agora}).catch(()=>{});
 }
 /* recado da central para o entregador: "volte neste endereço para corrigir" (toca, vibra e chega com o app fechado) */
-async function avisarRetorno(x,rot){
+async function avisarRetorno(x,rot,pago){
   if(!x.entregadorId) return;
   const m=membro(x.entregadorId)||{}; let uid=m.uid||"";
   if(!uid){ try{ const sn=await S.db.collection("vinculos").where("equipeId","==",x.entregadorId).get(); const v=sn.docs.find(d=>(d.data()||{}).ativo!==false); if(v) uid=v.id; }catch(e){} }
   if(!uid) return;
   const onde=[x.endereco,bairroDoPedido(x)].filter(Boolean).join(" · ");
-  const texto=rot==="Em rota"
+  const texto=pago
+    ? "↩️ A central pediu um RETORNO ao cliente"+(onde?": "+onde:"")+". Você recebe mais uma corrida por este retorno."
+    : rot==="Em rota"
     ? "↩️ A central voltou esta entrega para EM ROTA. Retorne ao endereço do cliente para corrigir"+(onde?": "+onde:"")+"."
     : "↩️ A central voltou esta entrega para INDO COLETAR. Passe em "+(x.coletaEmpresa||"o comércio")+" e retorne ao cliente"+(onde?" ("+onde+")":"")+".";
   await S.db.doc("recados/r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)).set({tipo:"aviso",para:uid,paraNome:m.nome||"",de:"Central",deUid:S.uid||"",
     pedidoId:x.id||"",numero:x.numero||"",cliente:x.cliente||"",endereco:x.endereco||"",empresa:x.coletaEmpresa||"",texto,criadoEm:new Date().toISOString()});
+}
+/* central pediu para o entregador voltar ao cliente e PAGA mais uma corrida (sem criar entrega nova):
+   volta para Em rota, +1 adicional pago pela central, o app do entregador apita */
+async function retornoPago(p){
+  const t=new Date().toISOString(), n=Math.max(0,Math.round(num(p.adicionais)))+1;
+  let u={status:"pendente",aceitoEm:p.aceitoEm||t,emRotaEm:t,entregueEm:null,...desfazFinalizacao(p),reabertoEm:t,retornoPago:true,
+    adicionais:n,adicionaisPelaCentral:true,adicionalMotivo:"Retorno ao cliente (corrida paga pela central)"};
+  u=comRegistro(p,"Retorno pago: voltou para Em rota e +1 corrida ("+fmt(VALOR_ADICIONAL)+") para o entregador",u);
+  await comRetry(()=>S.db.doc(p._path).update(u));
+  if(p.viaOferta) S.db.doc("aceites/"+p.id).update({status:"em_rota"}).catch(()=>{});
+  for(const r of (S.pixPend||[]).filter(r=>r.pedidoPath===p._path)) S.db.doc("recados/"+r.id).update({lidoEm:t}).catch(()=>{});
+  avisarRetorno(p,"Em rota",true).catch(()=>{});
 }
 function abrirStatus(p){
   const agora=()=>new Date().toISOString();
@@ -2684,7 +2698,7 @@ function abrirStatus(p){
             await comRetry(()=>S.db.doc(x._path).update(u)); sync(x,{status:"entregue",entregueEm:t}); continue;
           }
           if(rot!=="Cancelar pedido"){ u={...upd}; if(upd.aceitoEm) u.aceitoEm=x.aceitoEm||upd.aceitoEm; if(upd.emRotaEm) u.emRotaEm=x.emRotaEm||upd.emRotaEm;
-            if(x.status==="entregue"){ Object.assign(u,desfazFinalizacao(x)); u.reabertoEm=agora(); }
+            if(x.status==="entregue"){ Object.assign(u,desfazFinalizacao(x)); u.reabertoEm=agora(); u.retornoPago=false; }
             else if(x.pixTrocoPendente||x.trocoPendente) Object.assign(u,{pixTrocoPendente:false,pixTrocoValor:0,pixTrocoEnviadoEm:"",trocoDevido:0,trocoPendente:false,trocoResolvido:false}); }
           u=comRegistro(x,x.status==="entregue"&&rot!=="Cancelar pedido"?"Pedido reaberto: Entregue → "+rot:rot==="Cancelar pedido"?"Pedido cancelado":rot==="Em rota"?"Saiu para entrega (em rota)":rot==="Indo coletar"?"Status: indo coletar":"Status: "+rot,u);
           await comRetry(()=>S.db.doc(x._path).update(u)); if(ac) sync(x,ac);
@@ -3132,7 +3146,7 @@ function cartaoPedidoBase(p){
               return [col,ent].filter(Boolean).join(" · ")||("🧭 "+r.n+"ª de "+r.de); })()+((S.modo==="entregador"||central())?" ▾":"")})
         : p.rotaId?h("span",{class:"pill",style:p.rotaOrdem?"background:var(--royal);color:#fff":"",text:p.rotaOrdem?"Parada "+p.rotaOrdem+" de "+(p.rotaQtd||"?"):"Rota · "+(p.rotaQtd||"?")+" entregas"}):null,
       p.pagamentoAlterado?h("span",{class:"pill pend",text:textoPagAlterado(p)}):null,
-      (p.reabertoEm && !entregue)?h("span",{class:"pill alerta",text:"↩️ Retornar ao cliente"}):null,
+      (p.reabertoEm && !entregue)?h("span",{class:"pill alerta",text:p.retornoPago?"↩️ Retornar ao cliente · +1 corrida":"↩️ Retornar ao cliente"}):null,
       botaoTrocoPix(p)),
     p.servicoTipo==="outros"?h("div",{class:"obs",style:"font-style:normal;font-weight:800;color:var(--royal)",text:"➕ "+nomeServico(p)}):null,
     p.obs?h("div",{class:"obs",text:p.obs}):null,
@@ -5900,6 +5914,8 @@ function abrirPedido(p,arquivoComanda,pre){
   const fEmp=h("input",{class:"inp",id:"pEmp",list:"dlEmpresas",autocomplete:"off",placeholder:"Empresa ou loja",value:p.coletaEmpresa||""});
   const fColEnd=h("input",{class:"inp",id:"pColEnd",placeholder:"De onde a entrega sai",value:p.coletaEndereco||""});
   const taxaIni = p.taxaCobrada!==undefined ? num(p.taxaCobrada) : comercio() ? (num(S.euTaxa)||TAXA_PADRAO) : (taxaComercioPorNome(p.coletaEmpresa) ?? num(ls.get("movvi.taxaPadrao")||TAXA_PADRAO));
+  const btRetorno=(central() && p && p.status==="entregue" && p.entregadorId && p._path)
+    ? h("button",{type:"button",class:"btn sec full",style:"border-color:#E67E22;color:#E67E22;flex-direction:column;gap:2px"},h("span",{text:"🔁 Retorno pago (+1 corrida)"}),h("span",{style:"font-size:12px;font-weight:500;opacity:.85",text:"O entregador volta ao cliente e ganha mais uma corrida, sem criar entrega nova"})) : null;
   const fAdic=h("input",{class:"inp num",id:"pAdic",type:"number",min:"0",max:"9",step:"1",inputmode:"numeric",value:String(Math.max(0,Math.round(num(p.adicionais))))});
   const fTaxa=h("input",{class:"inp num",id:"pTaxa",inputmode:"decimal",placeholder:"0,00",value:fmtInput(taxaIni)});
   let taxaMexida=!novo;
@@ -6331,7 +6347,8 @@ function abrirPedido(p,arquivoComanda,pre){
       central()?h("div",{class:"campo"},h("label",{for:"pTaxa",text:"Taxa da entrega cobrada da empresa (R$)"}),fTaxa):null,
       central()?linhaBonus:null,
       central()?h("div",{class:"campo"},h("label",{for:"pAdic",text:"Adicionais para o entregador ("+fmt(VALOR_ADICIONAL)+" cada)"}),fAdic):null,
-      central()?h("div",{class:"campo"},h("label",{for:"pRecBonus",text:"Recado sobre o bônus/adicional (opcional)"}),fRecBonus):null),
+      central()?h("div",{class:"campo"},h("label",{for:"pRecBonus",text:"Recado sobre o bônus/adicional (opcional)"}),fRecBonus):null,
+      btRetorno),
     h("div",{class:"painel"},
       tituloDestino,
       (wrapEntrega=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
@@ -6379,6 +6396,14 @@ function abrirPedido(p,arquivoComanda,pre){
   atuServ();
   if(dem) abrirSheet.aoFechar=()=>dem.fechou(salvouDem);
   const fechar=abrirSheet(novo?(dem?"Comanda "+dem.n+" de "+dem.total:"Novo pedido"):"Pedido "+(p.numero?"#"+p.numero:""),corpo);
+  if(btRetorno) btRetorno.addEventListener("click",()=>{
+    const ok=h("button",{class:"btn full",type:"button",style:"background:#E67E22"},"Sim, pedir retorno e pagar a corrida");
+    const fc=abrirSheet("Retorno pago",[h("p",{style:"margin:0;font-size:15px",text:"A entrega volta para EM ROTA, o app de "+nomeEnt(p.entregadorId)+" apita pedindo para voltar ao cliente e ele ganha mais uma corrida ("+fmt(VALOR_ADICIONAL)+", como adicional pago pela central). Não cria entrega nova."}),
+      h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Ele finaliza de novo quando terminar o retorno."}),ok]);
+    ok.addEventListener("click",async()=>{ ok.disabled=true; ok.textContent="Salvando…";
+      try{ await retornoPago(p); fc(); fechar(); toast("Retorno pedido: "+nomeEnt(p.entregadorId)+" volta ao cliente e recebe +1 corrida"); }
+      catch(e){ ok.disabled=false; ok.textContent="Sim, pedir retorno e pagar a corrida"; toast("Não deu para salvar ("+(e&&e.code||"erro")+"). Tente de novo."); } });
+  });
   salvar.addEventListener("click",async()=>{
     msg.hidden=true;
     const soMovvi = central() && fEnt.value==="__movvi";
