@@ -2620,6 +2620,18 @@ async function avisarRetorno(x,rot,pago){
 }
 /* central pediu para o entregador voltar ao cliente e PAGA mais uma corrida (sem criar entrega nova):
    volta para Em rota, +1 adicional pago pela central, o app do entregador apita */
+const podeRetornoPago=p=>central() && p && p.status==="entregue" && !p.acertado && p.entregadorId && p._path && !pedidoMorto(p);
+function btRetornoPago(p,cls){ return h("button",{class:cls||"mini-bt",type:"button",title:"O entregador volta ao cliente e ganha mais uma corrida, sem criar entrega nova",style:"color:#E67E22",
+  onclick:e=>{ e.stopPropagation(); pedirRetornoPago(p); }},"🔁 Retorno"); }
+function pedirRetornoPago(p,depois){
+  const ok=h("button",{class:"btn full",type:"button",style:"background:#E67E22"},"Sim, pedir retorno e pagar a corrida");
+  const fc=abrirSheet("Retorno pago",[h("p",{style:"margin:0;font-size:15px;font-weight:700",text:(p.cliente||p.endereco||"Entrega")+(p.numero?" · #"+p.numero:"")}),
+    h("p",{style:"margin:0;font-size:15px",text:"A entrega volta para EM ROTA, o app de "+nomeEnt(p.entregadorId)+" apita pedindo para voltar ao cliente e ele ganha mais uma corrida ("+fmt(VALOR_ADICIONAL)+", como adicional pago pela central). Não cria entrega nova."}),
+    h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Ele finaliza de novo quando terminar o retorno."}),ok]);
+  ok.addEventListener("click",async()=>{ ok.disabled=true; ok.textContent="Salvando…";
+    try{ await retornoPago(p); fc(); if(depois) depois(); toast("Retorno pedido: "+nomeEnt(p.entregadorId)+" volta ao cliente e recebe +1 corrida"); }
+    catch(e){ ok.disabled=false; ok.textContent="Sim, pedir retorno e pagar a corrida"; toast("Não deu para salvar ("+(e&&e.code||"erro")+"). Tente de novo."); } });
+}
 async function retornoPago(p){
   const t=new Date().toISOString(), n=Math.max(0,Math.round(num(p.adicionais)))+1;
   let u={status:"pendente",aceitoEm:p.aceitoEm||t,emRotaEm:t,entregueEm:null,...desfazFinalizacao(p),reabertoEm:t,retornoPago:true,
@@ -3060,6 +3072,7 @@ function linhaPedido(p,opt){
   }else{
     if(!p.acertado && !entregue && !pedidoMorto(p)) acoes.append(h("button",{class:"mini-bt",type:"button",onclick:e=>{ e.stopPropagation(); abrirPedido(p); }},"Editar"));
     if(entregue && p.fotoId) acoes.append(h("button",{class:"mini-bt",type:"button",onclick:e=>{ e.stopPropagation(); verFoto(p); }},"📷 Foto"));
+    if(podeRetornoPago(p)) acoes.append(btRetornoPago(p));
     if(p.obsFinalizacao) acoes.append(btObsEnt(p));
     linhaAdic=blocoAdicConfirmar(p,true);
     faz("sit",()=>h("span",{class:"c"},h("button",{type:"button",class:"badge-l",style:"background:"+st.c,onclick:e=>{ e.stopPropagation(); abrirStatus(p); }},st.t+" ▾")));
@@ -3187,6 +3200,7 @@ function cartaoPedidoBase(p){
       else if(!p.rotaId) acoes.append(h("button",{class:"btn sec",type:"button",title:"Adicionar a uma rota",onclick:()=>escolherRota(p)},"+ Rota"));
     }
     if(!p.acertado && !entregue && !pedidoMorto(p)) acoes.append(h("button",{class:"btn sec",type:"button",onclick:()=>abrirPedido(p),"aria-label":"Editar pedido"},"Editar"));
+    if(podeRetornoPago(p)) acoes.append(btRetornoPago(p,"btn sec"));
     card.append(acoes);
     return card;
   }
@@ -3234,6 +3248,7 @@ function cartaoPedidoBase(p){
     }
   }
   if(!p.acertado && central() && !entregue && !pedidoMorto(p)) acoes.append(h("button",{class:"btn sec",type:"button",onclick:()=>abrirPedido(p),"aria-label":"Editar pedido"},"Editar"));
+  if(podeRetornoPago(p)) acoes.append(btRetornoPago(p,"btn sec"));
   card.append(acoes);
   return card;
 }
@@ -6396,14 +6411,7 @@ function abrirPedido(p,arquivoComanda,pre){
   atuServ();
   if(dem) abrirSheet.aoFechar=()=>dem.fechou(salvouDem);
   const fechar=abrirSheet(novo?(dem?"Comanda "+dem.n+" de "+dem.total:"Novo pedido"):"Pedido "+(p.numero?"#"+p.numero:""),corpo);
-  if(btRetorno) btRetorno.addEventListener("click",()=>{
-    const ok=h("button",{class:"btn full",type:"button",style:"background:#E67E22"},"Sim, pedir retorno e pagar a corrida");
-    const fc=abrirSheet("Retorno pago",[h("p",{style:"margin:0;font-size:15px",text:"A entrega volta para EM ROTA, o app de "+nomeEnt(p.entregadorId)+" apita pedindo para voltar ao cliente e ele ganha mais uma corrida ("+fmt(VALOR_ADICIONAL)+", como adicional pago pela central). Não cria entrega nova."}),
-      h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Ele finaliza de novo quando terminar o retorno."}),ok]);
-    ok.addEventListener("click",async()=>{ ok.disabled=true; ok.textContent="Salvando…";
-      try{ await retornoPago(p); fc(); fechar(); toast("Retorno pedido: "+nomeEnt(p.entregadorId)+" volta ao cliente e recebe +1 corrida"); }
-      catch(e){ ok.disabled=false; ok.textContent="Sim, pedir retorno e pagar a corrida"; toast("Não deu para salvar ("+(e&&e.code||"erro")+"). Tente de novo."); } });
-  });
+  if(btRetorno) btRetorno.addEventListener("click",()=>pedirRetornoPago(p,fechar));
   salvar.addEventListener("click",async()=>{
     msg.hidden=true;
     const soMovvi = central() && fEnt.value==="__movvi";
