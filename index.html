@@ -2420,7 +2420,7 @@ function rotasDisponiveis(){
 }
 async function adicionarARota(p, rota){
   const {id,_path,...d}=p;
-  const parada={numero:d.numero||"",cliente:d.cliente||"",telefone:d.telefone||"",endereco:d.endereco||"",localizacao:d.localizacao||"",pagamento:d.pagamento||"dinheiro",valorDinheiro:num(d.valorDinheiro),valorNota:num(d.valorNota),pegarReceita:!!d.pegarReceita,produtosReceita:Array.isArray(d.produtosReceita)?d.produtosReceita:[],trocoPara:num(d.trocoPara),obs:d.obs||""};
+  const parada={numero:d.numero||"",cliente:d.cliente||"",telefone:d.telefone||"",endereco:d.endereco||"",localizacao:d.localizacao||"",pagamento:d.pagamento||"dinheiro",valorDinheiro:num(d.valorDinheiro),valorNota:num(d.valorNota),valorCartao:num(d.valorCartao),bairro:d.bairro||"",pegarReceita:!!d.pegarReceita,produtosReceita:Array.isArray(d.produtosReceita)?d.produtosReceita:[],trocoPara:num(d.trocoPara),obs:d.obs||""};
   if(rota.tipo==="aberta"){
     const r=rota.ref; const paradas=[...(r.paradas||[]),parada];
     await comRetry(()=>S.db.doc(r._path).update({paradas}));
@@ -2500,7 +2500,7 @@ async function voltarParaTodos(lista){
   if(p.rotaOrdem && p.rotaId){
     // rota: volta como rota aberta com as paradas que faltam, na mesma ordem
     const l=lista.slice().sort((a,b)=>num(a.rotaOrdem)-num(b.rotaOrdem));
-    const paradas=l.map(x=>({numero:x.numero||"",cliente:x.cliente||"",telefone:x.telefone||"",endereco:x.endereco||"",pagamento:x.pagamento||"dinheiro",valorDinheiro:num(x.valorDinheiro),valorNota:num(x.valorNota),pegarReceita:!!x.pegarReceita,produtosReceita:Array.isArray(x.produtosReceita)?x.produtosReceita:[],trocoPara:num(x.trocoPara),obs:x.obs||""}));
+    const paradas=l.map(x=>({numero:x.numero||"",cliente:x.cliente||"",telefone:x.telefone||"",endereco:x.endereco||"",pagamento:x.pagamento||"dinheiro",valorDinheiro:num(x.valorDinheiro),valorNota:num(x.valorNota),valorCartao:num(x.valorCartao),...(x.bairro?{bairro:x.bairro}:{}),pegarReceita:!!x.pegarReceita,produtosReceita:Array.isArray(x.produtosReceita)?x.produtosReceita:[],trocoPara:num(x.trocoPara),obs:x.obs||""}));
     await comRetry(()=>S.db.doc("abertos/"+p.rotaId).set({tipo:"rota",status:"solicitado",data:p.data||hoje(),coletaEmpresa:p.coletaEmpresa||"",coletaEndereco:p.coletaEndereco||"",
       taxaCobrada:num(p.taxaCobrada),paradas,criadoEm:p.criadoEm||new Date().toISOString(),criadoPor:S.uid||""}));
     for(const x of l){ await comRetry(()=>S.db.doc(x._path).delete()); }
@@ -3312,12 +3312,12 @@ function listaParadas(paradas){
     h("div",null,h("b",{text:x.cliente||"Cliente"}),h("div",{text:x.endereco||""}),
       x.pagamento==="dinheiro"&&num(x.valorDinheiro)?h("span",{class:"pill din num",text:"Receber "+fmt(x.valorDinheiro)}):h("span",{class:"muted",style:"font-size:12px",text:PAG[x.pagamento]||""})))));
 }
-function paradasPublicas(p){ return (p.paradas||[]).map(x=>({numero:x.numero||"",cliente:x.cliente||"",telefone:x.telefone||"",endereco:x.endereco||"",pagamento:x.pagamento||"dinheiro",valorDinheiro:num(x.valorDinheiro),valorNota:num(x.valorNota),pegarReceita:!!x.pegarReceita,produtosReceita:Array.isArray(x.produtosReceita)?x.produtosReceita:[],trocoPara:num(x.trocoPara),obs:x.obs||""})); }
+function paradasPublicas(p){ return (p.paradas||[]).map(x=>({numero:x.numero||"",cliente:x.cliente||"",telefone:x.telefone||"",endereco:x.endereco||"",pagamento:x.pagamento||"dinheiro",valorDinheiro:num(x.valorDinheiro),valorNota:num(x.valorNota),valorCartao:num(x.valorCartao),...(x.bairro?{bairro:x.bairro}:{}),pegarReceita:!!x.pegarReceita,produtosReceita:Array.isArray(x.produtosReceita)?x.produtosReceita:[],trocoPara:num(x.trocoPara),obs:x.obs||""})); }
 function docsDaRota(r, extra){
   const N=(r.paradas||[]).length;
   return (r.paradas||[]).map((x,i)=>({id:r.rotaId+"-"+(i+1),dados:{
     numero:x.numero||"",data:r.data||hoje(),coletaEmpresa:r.coletaEmpresa||"",coletaEndereco:r.coletaEndereco||"",
-    cliente:x.cliente||"",telefone:x.telefone||"",endereco:x.endereco||"",pagamento:x.pagamento||"dinheiro",valorDinheiro:num(x.valorDinheiro),valorNota:num(x.valorNota),pegarReceita:!!x.pegarReceita,produtosReceita:Array.isArray(x.produtosReceita)?x.produtosReceita:[],trocoPara:num(x.trocoPara),obs:x.obs||"",
+    cliente:x.cliente||"",telefone:x.telefone||"",endereco:x.endereco||"",pagamento:x.pagamento||"dinheiro",valorDinheiro:num(x.valorDinheiro),valorNota:num(x.valorNota),valorCartao:num(x.valorCartao),pegarReceita:!!x.pegarReceita,produtosReceita:Array.isArray(x.produtosReceita)?x.produtosReceita:[],trocoPara:num(x.trocoPara),obs:x.obs||"",
     adicionais:0,criadoEm:r.criadoEm||new Date().toISOString(),status:"pendente",acertado:false,...(x.bairro?{bairro:x.bairro}:{}),
     rotaId:r.rotaId,rotaQtd:N,rotaOrdem:i+1,...extra,
     ...(x.tipoServico==="transferencia"?{tipoServico:"transferencia",transfDe:x.transfDe||r.coletaEmpresa||"",transfPara:x.transfPara||x.cliente||x.endereco||""}:{}),
@@ -4819,7 +4819,8 @@ function abrirRota(op){
     st.din=h("input",{class:"inp num",inputmode:"decimal",placeholder:"Valor a receber em dinheiro"});
     st.obs=h("input",{class:"inp",placeholder:"Observação (opcional)"});
     st.sel=h("select",{class:"inp","aria-label":"Pagamento"},...Object.keys(PAG).map(k=>h("option",{value:k,text:PAG[k]})));
-    st.sel.addEventListener("change",()=>{ st.pag=st.sel.value; st.din.hidden=st.pag!=="dinheiro"; });
+    st.atuDin=()=>{ st.din.hidden=!["dinheiro","cartao","convenio"].includes(st.pag); st.din.placeholder=st.pag==="cartao"?"Cobrar no cartão (R$)":st.pag==="convenio"?"Valor da nota (R$)":"Valor a receber em dinheiro"; };
+    st.sel.addEventListener("change",()=>{ st.pag=st.sel.value; st.atuDin(); });
     st.rec=h("input",{type:"checkbox"});
     paradas.push(st); desenhar();
   }
@@ -4859,8 +4860,8 @@ function abrirRota(op){
       st.end.value=x?x.endereco:end;
       if(!st.bai.value.trim()) st.bai.value=String(r.bairro||"").trim(); if(st.pelaRua) st.pelaRua();
       const forma={dinheiro:"dinheiro",cartao:"cartao",pago:"pix",pix:"pix",convenio:"convenio"}[r.pagamento]||"dinheiro";
-      st.pag=forma; st.sel.value=forma; st.din.hidden=forma!=="dinheiro";
-      if(forma==="dinheiro" && num(r.valor)) st.din.value=fmtInput(num(r.valor));
+      st.pag=forma; st.sel.value=forma; st.atuDin();
+      if(forma!=="pix" && num(r.valor)) st.din.value=fmtInput(num(r.valor));
       st.produtos=Array.isArray(r.produtosControlados)?r.produtosControlados.map(x=>String(x).trim()).filter(Boolean):[];
       st.rec.checked=r.pegarReceita===true||r.pegarReceita==="true"||st.produtos.length>0;
       if(!fEmp.value.trim() && r.empresa){ const e=acharEmpresa(r.empresa); if(e){ fEmp.value=e; fEmp.dispatchEvent(new Event("change")); } }
@@ -4887,7 +4888,7 @@ function abrirRota(op){
     if(d.emp && !fEmp.value){ fEmp.value=d.emp; fEmp.dispatchEvent(new Event("change")); }
     if(d.col && !fCol.value) fCol.value=d.col;
     d.paradas.forEach(o=>{ let st=paradas.find(vazia); if(!st){ novaParada(); st=paradas[paradas.length-1]; }
-      st.cli.value=o.cli||""; st.tel.value=o.tel||""; st.end.value=o.end||""; st.bai.value=o.bai||""; st.pag=o.pag||"dinheiro"; st.sel.value=st.pag; st.din.hidden=st.pag!=="dinheiro";
+      st.cli.value=o.cli||""; st.tel.value=o.tel||""; st.end.value=o.end||""; st.bai.value=o.bai||""; st.pag=o.pag||"dinheiro"; st.sel.value=st.pag; st.atuDin();
       st.din.value=o.din||""; st.obs.value=o.obs||""; st.rec.checked=!!o.rec; st.produtos=o.produtos||[]; });
     desenhar(); toast("Rota recuperada: "+d.paradas.length+(d.paradas.length>1?" paradas":" parada"));
   }
@@ -4929,14 +4930,14 @@ function abrirRota(op){
   new MutationObserver(rotuloSalvar).observe(caixaParadas,{childList:true,subtree:true}); caixaParadas.addEventListener("input",rotuloSalvar); rotuloSalvar();
   salvar.addEventListener("click",async()=>{
     msg.hidden=true;
-    const lista=paradas.map(st=>({cliente:st.cli.value.trim(),telefone:st.tel.value.trim(),endereco:st.end.value.trim(),bairro:st.bai.value.trim(),numero:"",pagamento:st.pag,valorDinheiro:st.pag==="dinheiro"?num(st.din.value):0,obs:st.obs.value.trim(),pegarReceita:st.rec.checked,produtosReceita:st.rec.checked?(st.produtos||[]):[]}));
+    const lista=paradas.map(st=>({cliente:st.cli.value.trim(),telefone:st.tel.value.trim(),endereco:st.end.value.trim(),bairro:st.bai.value.trim(),numero:"",pagamento:st.pag,valorDinheiro:st.pag==="dinheiro"?num(st.din.value):0,valorCartao:st.pag==="cartao"?num(st.din.value):0,valorNota:st.pag==="convenio"?num(st.din.value):0,obs:st.obs.value.trim(),pegarReceita:st.rec.checked,produtosReceita:st.rec.checked?(st.produtos||[]):[]}));
     // empresa de coleta é opcional (não precisa estar cadastrada)
     // paradas vazias (sem nome, endereço nem telefone) não contam
     for(let i=lista.length-1;i>=0;i--) if(!lista[i].cliente && !lista[i].endereco && !lista[i].telefone){ lista.splice(i,1); }
     if(!lista.length){ msg.hidden=false; msg.textContent="Escaneie ou adicione pelo menos uma comanda."; return; }
     if(lista.length===1){   // só uma comanda: vira uma entrega normal (abre o formulário para conferir e lançar)
       const x=lista[0]; limparRascCentral(); fechar();
-      abrirPedido(null,null,{atendente:x.atendente||"",cliente:x.cliente,telefone:x.telefone,endereco:x.endereco,bairro:x.bairro,pagamento:x.pagamento,valorDinheiro:x.valorDinheiro,obs:x.obs,
+      abrirPedido(null,null,{atendente:x.atendente||"",cliente:x.cliente,telefone:x.telefone,endereco:x.endereco,bairro:x.bairro,pagamento:x.pagamento,valorDinheiro:x.valorDinheiro,valorCartao:x.valorCartao,valorNota:x.valorNota,obs:x.obs,
         pegarReceita:x.pegarReceita,produtosReceita:x.produtosReceita,coletaEmpresa:fEmp.value.trim(),coletaEndereco:fCol.value.trim(),
         ...(num(fTaxa.value)>0?{taxaCobrada:num(fTaxa.value)}:{}),...(fEnt.value&&fEnt.value!=="__movvi"?{entregadorId:fEnt.value}:{})});
       return; }
