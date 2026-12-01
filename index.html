@@ -4157,6 +4157,16 @@ async function bairroDaRua(end){
   const sb=window.movviSupabase; if(!sb) return "";
   try{ const {data,error}=await sb.rpc("bairro_da_rua",{p_end:end}); const b=(!error&&data)?String(data):""; cacheRuaBairro[k]=b; return b; }catch(e){ return ""; }
 }
+/* liga um campo de endereço ao de bairro: rua já conhecida do histórico → bairro preenchido sozinho */
+function ligarBairroPelaRua(fEnd,fBai){
+  let t=0, ult="";
+  const f=()=>{ clearTimeout(t); t=setTimeout(async()=>{
+    const e=fEnd.value.trim(); if(!e || fBai.value.trim() || e===ult) return;
+    const b=(await bairroDaRua(e)) || bairroNoEndereco(e); ult=e;
+    if(b && !fBai.value.trim() && fEnd.value.trim()===e){ fBai.value=b; fBai.dispatchEvent(new Event("input")); fBai.dispatchEvent(new Event("change")); if(cacheRuaBairro[e.toLowerCase()]) toast("Bairro pelo histórico: "+b); } },600); };
+  fEnd.addEventListener("input",f); fEnd.addEventListener("change",f); fEnd.addEventListener("blur",f); setTimeout(f,300);
+  return f;
+}
 function bairroNoEndereco(end){ const alvo=normBairro(end||""); let melhor="",tam=0; bairrosNormalizados().forEach(([b,n])=>{ if(alvo.includes(n) && n.length>tam){ melhor=b; tam=n.length; } }); return melhor; }
 /* campo de bairro com lista para escolher: ao tocar mostra os bairros cadastrados; digitando, filtra */
 function comListaBairros(inp){
@@ -4788,7 +4798,7 @@ function abrirRota(op){
     st.cli=h("input",{class:"inp",placeholder:"Nome do cliente"});
     st.end=h("input",{class:"inp",placeholder:"Endereço de entrega"});
     st.bai=h("input",{class:"inp",placeholder:"Bairro (obrigatório)"}); st.baiW=comListaBairros(st.bai);
-    st.end.addEventListener("change",()=>{ if(!st.bai.value.trim()){ const b=bairroNoEndereco(st.end.value); if(b) st.bai.value=b; } });
+    st.pelaRua=ligarBairroPelaRua(st.end,st.bai);
     st.tel=h("input",{class:"inp",type:"tel",inputmode:"tel",placeholder:"Telefone / WhatsApp (opcional)"});
     st.num=h("input",{class:"inp num",inputmode:"numeric",placeholder:"Nº do pedido (opcional)"});
     st.din=h("input",{class:"inp num",inputmode:"decimal",placeholder:"Valor a receber em dinheiro"});
@@ -4832,7 +4842,7 @@ function abrirRota(op){
       st.tel.value=tel; 
       const x=c&&end?enderecosDe(c).find(y=>semAcento(y.endereco)===semAcento(end)||mesmoEndereco(y.endereco,end)):null;
       st.end.value=x?x.endereco:end;
-      if(!st.bai.value.trim()) st.bai.value=String(r.bairro||"").trim()||bairroNoEndereco(st.end.value)||"";
+      if(!st.bai.value.trim()) st.bai.value=String(r.bairro||"").trim(); if(st.pelaRua) st.pelaRua();
       const forma={dinheiro:"dinheiro",cartao:"cartao",pago:"pix",pix:"pix",convenio:"convenio"}[r.pagamento]||"dinheiro";
       st.pag=forma; st.sel.value=forma; st.din.hidden=forma!=="dinheiro";
       if(forma==="dinheiro" && num(r.valor)) st.din.value=fmtInput(num(r.valor));
@@ -5331,8 +5341,8 @@ function montarRotaPorFotos(restaurar,op){
       if(st.lendo) return h("div",{class:"parada"},cab,h("span",{class:"muted",style:"font-size:13px",text:"Lendo o papel…"}));
       const inp=(k,ph,extra)=>{ const e=h("input",{class:"inp",placeholder:ph,value:st[k]||"",...(extra||{})}); e.addEventListener("input",()=>{ st[k]=e.value; rascunhoRotaSalvar(paradas); if(k==="tel"||k==="end"){ st.cliente=null; if(k==="end") st.loc=""; } }); return e; };
       const fTel=inp("tel","Telefone do cliente (opcional)",{type:"tel",inputmode:"tel"}), fEnd=inp("end","Endereço"), fNome=inp("nome","Nome do cliente");
-      if(st.bairro==null) st.bairro=st.bairroLido||bairroNoEndereco(st.end)||"";
-      datalistBairros(); const fBai=inp("bairro","Bairro (obrigatório)",{autocomplete:"off"}); const fBaiW=comListaBairros(fBai); fBaiW.hidden=st.servico==="transferencia";
+      if(st.bairro==null) st.bairro=st.bairroLido||"";
+      datalistBairros(); const fBai=inp("bairro","Bairro (obrigatório)",{autocomplete:"off"}); const fBaiW=comListaBairros(fBai); fBaiW.hidden=st.servico==="transferencia"; if(st.servico!=="transferencia") ligarBairroPelaRua(fEnd,fBai);
       fEnd.addEventListener("change",()=>{ if(st.adicOk===null||!st.adicB) desenhar(); });
       const sel=h("select",{class:"inp","aria-label":"Pagamento"},...Object.keys(PAG).map(k=>h("option",{value:k,text:PAG[k]})));
       sel.value=st.pag;
@@ -5612,8 +5622,7 @@ function abrirEntregaRapida(){
   const txTaxa=h("b",{class:"num",style:"color:var(--royal);font-size:18px"});
   const atu=()=>{ const b=fBai.value.trim(); txTaxa.textContent=b?"Taxa de entrega: "+fmt(taxaBairroDelivery(b)):""; };
   fBai.addEventListener("input",atu); fBai.addEventListener("change",atu);
-  const porBairro=()=>{ if(!fBai.value.trim()){ const b=bairroNoEndereco(fEnd.value); if(b){ fBai.value=b; atu(); } } };
-  fEnd.addEventListener("change",porBairro);
+  const pelaRuaER=ligarBairroPelaRua(fEnd,fBai), porBairro=()=>pelaRuaER();
   // telefone digitado: procura o cliente na base da central e pergunta se é ele
   let ultimoTel="", confirmado=null;
   async function procurar(){
@@ -5889,11 +5898,8 @@ function abrirPedido(p,arquivoComanda,pre){
   const fEnd=h("input",{class:"inp",id:"pEnd",placeholder:"Rua, número, bairro",value:p.endereco||""});
   datalistBairros();
   const fBairro=h("input",{class:"inp",id:"pBairro",list:"dlBairros",autocomplete:"off",placeholder:"Bairro (obrigatório)",value:p.bairro||(p.endereco?bairroDoPedido(p):"")||bairroNoEndereco(p.endereco)||""});
-  fEnd.addEventListener("change",()=>{ if(!fBairro.value.trim()){ const b=bairroNoEndereco(fEnd.value); if(b){ fBairro.value=b; fBairro.dispatchEvent(new Event("change")); } } });
   // rua já conhecida do histórico de entregas: o bairro vem sozinho (ex.: "José Marciano Pinto 218" → Loteamento Setúbal)
-  { let tRua=0; const pelaRua=()=>{ clearTimeout(tRua); tRua=setTimeout(async()=>{ if(fBairro.value.trim() || !fEnd.value.trim()) return;
-        const b=await bairroDaRua(fEnd.value); if(b && !fBairro.value.trim()){ fBairro.value=b; fBairro.dispatchEvent(new Event("change")); toast("Bairro pelo histórico: "+b); } },700); };
-    fEnd.addEventListener("input",pelaRua); fEnd.addEventListener("change",pelaRua); setTimeout(pelaRua,300); }
+  ligarBairroPelaRua(fEnd,fBairro);
   const taxaPeloBairro=()=>{ try{ if(central() && !taxaMexida && ehDelivery(fEmp.value) && fBairro.value.trim()) fTaxa.value=fmtInput(taxaBairroDelivery(fBairro.value)); try{ atuBonus(); }catch(e){} }catch(e){} };
   fBairro.addEventListener("change",taxaPeloBairro); fBairro.addEventListener("input",taxaPeloBairro);
   // bônus para o entregador (central): entregador (75% da taxa) | bônus % | total
@@ -6050,7 +6056,7 @@ function abrirPedido(p,arquivoComanda,pre){
     const emprestado = trocado || !!(telEnd && telCad && digTel(telEnd)!==digTel(telCad)); emprestadoAtual=!trocado && emprestado;
     semCadastro=false; endPendente=false; clienteNovo=false; cadastradoTxt="";
     bairroLido=String(r.bairro||""); adicOk=null; adicEscolhido=null;
-    if(!fBairro.value.trim()){ fBairro.value = bairroLido || bairroNoEndereco(r.endereco) || ""; fBairro.dispatchEvent(new Event("change")); }
+    if(!fBairro.value.trim() && bairroLido){ fBairro.value = bairroLido; fBairro.dispatchEvent(new Event("change")); }
     produtosLidos=Array.isArray(r.produtosControlados)?r.produtosControlados.map(x=>String(x).trim()).filter(Boolean):[];
     if(r.pegarReceita===true||r.pegarReceita==="true"||produtosLidos.length){ receita=true; atuRec(); }
     // cadastro emprestado / outro endereço: o nome do cabeçalho é de outra pessoa; nome de quem recebe não vira cliente
