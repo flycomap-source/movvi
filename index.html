@@ -2624,19 +2624,27 @@ const podeRetornoPago=p=>central() && p && p.status==="entregue" && !p.acertado 
 function btRetornoPago(p,cls){ return h("button",{class:cls||"mini-bt",type:"button",title:"O entregador volta ao cliente e ganha mais uma corrida, sem criar entrega nova",style:"color:#E67E22",
   onclick:e=>{ e.stopPropagation(); pedirRetornoPago(p); }},"🔁 Retorno"); }
 function pedirRetornoPago(p,depois){
-  const ok=h("button",{class:"btn full",type:"button",style:"background:#E67E22"},"Sim, pedir retorno e pagar a corrida");
+  let q=2;   // padrão: 2 adicionais (= uma corrida de 6 com o adicional de 3)
+  const val=h("b",{class:"num",style:"font-size:28px;min-width:40px;text-align:center"});
+  const tot=h("span",{class:"num",style:"font-size:15px;font-weight:800;color:var(--ok)"});
+  const ok=h("button",{class:"btn full",type:"button",style:"background:#E67E22"});
+  const atu=()=>{ val.textContent=String(q); tot.textContent="= "+fmt(q*VALOR_ADICIONAL)+" para "+nomeEnt(p.entregadorId); ok.textContent="Pedir retorno e pagar "+q+(q>1?" adicionais":" adicional")+" ("+fmt(q*VALOR_ADICIONAL)+")"; };
+  const bt=(t,d)=>{ const b=h("button",{type:"button",class:"btn sec",style:"width:52px;height:52px;font-size:26px;padding:0"},t); b.addEventListener("click",()=>{ q=Math.max(1,Math.min(9,q+d)); atu(); }); return b; };
+  atu();
   const fc=abrirSheet("Retorno pago",[h("p",{style:"margin:0;font-size:15px;font-weight:700",text:(p.cliente||p.endereco||"Entrega")+(p.numero?" · #"+p.numero:"")}),
-    h("p",{style:"margin:0;font-size:15px",text:"A entrega volta para EM ROTA, o app de "+nomeEnt(p.entregadorId)+" apita pedindo para voltar ao cliente e ele ganha mais uma corrida ("+fmt(VALOR_ADICIONAL)+", como adicional pago pela central). Não cria entrega nova."}),
-    h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Ele finaliza de novo quando terminar o retorno."}),ok]);
+    h("div",{class:"painel",style:"gap:8px"},h("b",{text:"Quantos adicionais vale este retorno?"}),
+      h("div",{style:"display:flex;align-items:center;gap:14px"},bt("−",-1),val,bt("+",1),h("span",{class:"muted",style:"font-size:13px",text:"× "+fmt(VALOR_ADICIONAL)})),tot),
+    h("p",{class:"muted",style:"margin:0;font-size:13px",text:"A entrega volta para EM ROTA, o app do entregador apita pedindo para voltar ao cliente e ele ganha esses adicionais (pagos pela central). Não cria entrega nova; ele finaliza de novo quando terminar."}),ok]);
   ok.addEventListener("click",async()=>{ ok.disabled=true; ok.textContent="Salvando…";
-    try{ await retornoPago(p); fc(); if(depois) depois(); toast("Retorno pedido: "+nomeEnt(p.entregadorId)+" volta ao cliente e recebe +1 corrida"); }
-    catch(e){ ok.disabled=false; ok.textContent="Sim, pedir retorno e pagar a corrida"; toast("Não deu para salvar ("+(e&&e.code||"erro")+"). Tente de novo."); } });
+    try{ await retornoPago(p,q); fc(); if(depois) depois(); toast("Retorno pedido: "+nomeEnt(p.entregadorId)+" volta ao cliente (+"+q+(q>1?" adicionais":" adicional")+")"); }
+    catch(e){ ok.disabled=false; atu(); toast("Não deu para salvar ("+(e&&e.code||"erro")+"). Tente de novo."); } });
 }
-async function retornoPago(p){
-  const t=new Date().toISOString(), n=Math.max(0,Math.round(num(p.adicionais)))+1;
+async function retornoPago(p,qtd){
+  qtd=Math.max(1,Math.min(9,Math.round(num(qtd)||1)));
+  const t=new Date().toISOString(), n=Math.min(9,Math.max(0,Math.round(num(p.adicionais)))+qtd);
   let u={status:"pendente",aceitoEm:p.aceitoEm||t,emRotaEm:t,entregueEm:null,...desfazFinalizacao(p),reabertoEm:t,retornoPago:true,
     adicionais:n,adicionaisPelaCentral:true,adicionalMotivo:"Retorno ao cliente (corrida paga pela central)"};
-  u=comRegistro(p,"Retorno pago: voltou para Em rota e +1 corrida ("+fmt(VALOR_ADICIONAL)+") para o entregador",u);
+  u=comRegistro(p,"Retorno pago: voltou para Em rota e +"+qtd+(qtd>1?" adicionais":" adicional")+" ("+fmt(qtd*VALOR_ADICIONAL)+") para o entregador",u);
   await comRetry(()=>S.db.doc(p._path).update(u));
   if(p.viaOferta) S.db.doc("aceites/"+p.id).update({status:"em_rota"}).catch(()=>{});
   for(const r of (S.pixPend||[]).filter(r=>r.pedidoPath===p._path)) S.db.doc("recados/"+r.id).update({lidoEm:t}).catch(()=>{});
@@ -3159,7 +3167,7 @@ function cartaoPedidoBase(p){
               return [col,ent].filter(Boolean).join(" · ")||("🧭 "+r.n+"ª de "+r.de); })()+((S.modo==="entregador"||central())?" ▾":"")})
         : p.rotaId?h("span",{class:"pill",style:p.rotaOrdem?"background:var(--royal);color:#fff":"",text:p.rotaOrdem?"Parada "+p.rotaOrdem+" de "+(p.rotaQtd||"?"):"Rota · "+(p.rotaQtd||"?")+" entregas"}):null,
       p.pagamentoAlterado?h("span",{class:"pill pend",text:textoPagAlterado(p)}):null,
-      (p.reabertoEm && !entregue)?h("span",{class:"pill alerta",text:p.retornoPago?"↩️ Retornar ao cliente · +1 corrida":"↩️ Retornar ao cliente"}):null,
+      (p.reabertoEm && !entregue)?h("span",{class:"pill alerta",text:p.retornoPago?"↩️ Retornar ao cliente · retorno pago":"↩️ Retornar ao cliente"}):null,
       botaoTrocoPix(p)),
     p.servicoTipo==="outros"?h("div",{class:"obs",style:"font-style:normal;font-weight:800;color:var(--royal)",text:"➕ "+nomeServico(p)}):null,
     p.obs?h("div",{class:"obs",text:p.obs}):null,
@@ -5930,7 +5938,7 @@ function abrirPedido(p,arquivoComanda,pre){
   const fColEnd=h("input",{class:"inp",id:"pColEnd",placeholder:"De onde a entrega sai",value:p.coletaEndereco||""});
   const taxaIni = p.taxaCobrada!==undefined ? num(p.taxaCobrada) : comercio() ? (num(S.euTaxa)||TAXA_PADRAO) : (taxaComercioPorNome(p.coletaEmpresa) ?? num(ls.get("movvi.taxaPadrao")||TAXA_PADRAO));
   const btRetorno=(central() && p && p.status==="entregue" && p.entregadorId && p._path)
-    ? h("button",{type:"button",class:"btn sec full",style:"border-color:#E67E22;color:#E67E22;flex-direction:column;gap:2px"},h("span",{text:"🔁 Retorno pago (+1 corrida)"}),h("span",{style:"font-size:12px;font-weight:500;opacity:.85",text:"O entregador volta ao cliente e ganha mais uma corrida, sem criar entrega nova"})) : null;
+    ? h("button",{type:"button",class:"btn sec full",style:"border-color:#E67E22;color:#E67E22;flex-direction:column;gap:2px"},h("span",{text:"🔁 Retorno pago"}),h("span",{style:"font-size:12px;font-weight:500;opacity:.85",text:"O entregador volta ao cliente e ganha adicional, sem criar entrega nova"})) : null;
   const fAdic=h("input",{class:"inp num",id:"pAdic",type:"number",min:"0",max:"9",step:"1",inputmode:"numeric",value:String(Math.max(0,Math.round(num(p.adicionais))))});
   const fTaxa=h("input",{class:"inp num",id:"pTaxa",inputmode:"decimal",placeholder:"0,00",value:fmtInput(taxaIni)});
   let taxaMexida=!novo;
