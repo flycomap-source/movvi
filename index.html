@@ -1298,7 +1298,7 @@ function abrirMenuCentral(){
     item("📤","Recados enviados","Recados mandados para os entregadores e se já leram",()=>abrirRecados("enviados")),
     item("📣","Avisar entregadores","Mandar uma notificação para os entregadores",()=>abrirAvisoEntregadores("")),
     item("🗺️","Mapa dos entregadores","Onde cada entregador disponível está agora",()=>abrirMapaEntregadores()),
-    item("📍","Entregas do mês no mapa","Onde foram todas as entregas feitas neste mês",()=>abrirMapaEntregasMes()),
+    item("📍","Entregas no mapa","Onde foram as entregas: últimos 30 dias, este mês ou o mês passado",()=>abrirMapaEntregasMes()),
     item("🧭","Rota dos entregadores","Organizar a ordem das entregas de cada entregador",()=>abrirRotaCentral()),
     item("💬","Mensagens","Conversas com entregadores e histórico de todas as conversas",()=>abrirMensagens()),
     item("🔁","Transferências entre entregadores","Aprovar ou recusar envios de saldo",()=>abrirTransfCentral()),
@@ -8463,38 +8463,50 @@ async function abrirMapaEntregasMes(){
   const area=h("div",{style:"flex:1;min-height:0;border-radius:12px;overflow:hidden;background:#e5e7eb;position:relative"},h("p",{class:"muted",style:"margin:auto;padding:20px;text-align:center",text:"Buscando as entregas do mês…"}));
   const info=h("span",{class:"muted",style:"font-size:12.5px"});
   const filtros=h("div",{style:"display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;flex:none"});
+  const periodos=h("div",{style:"display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;flex:none"});
   const btVolta=h("button",{class:"ic-btn",type:"button","aria-label":"Voltar",style:"font-size:22px"},"←");
   const jan=h("div",{role:"dialog","data-tela-cheia":"1","aria-label":"Entregas do mês no mapa",style:"position:fixed;z-index:9995;inset:0;background:var(--card,#fff);display:flex;flex-direction:column;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))"},
     h("div",{style:"display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line)"},btVolta,h("b",{style:"flex:1;font-size:18px",text:"📍 Entregas do mês"})),
-    info,filtros,area);
+    periodos,info,filtros,area);
   document.body.append(jan);
   let mapa=null; const fechar=()=>{ try{ mapa&&mapa.remove(); }catch(e){} jan.remove(); };
   btVolta.addEventListener("click",fechar);
-  const d0=hoje().slice(0,8)+"01", d1=hoje();
-  let ps=[], locs={};
-  try{
-    const [lista,snLoc]=await Promise.all([buscarPeriodo(d0,d1), S.db.collection("locCli").get().catch(()=>null)]);
-    if(snLoc) snLoc.docs.forEach(d=>{ const x=d.data()||{}; if(x.lat&&x.lng) locs[d.id]=x; });
-    const vistos=new Set();
-    ps=lista.filter(p=>p.status==="entregue" && p.servico!=="transferencia").filter(p=>{ const k=p.pedidoId||p.id; if(vistos.has(k)) return false; vistos.add(k); return true; });
-  }catch(e){ area.replaceChildren(h("p",{class:"muted",style:"margin:auto;padding:20px",text:"Não deu para buscar as entregas. Tente de novo."})); return; }
+  const hj=hoje(), iniMes=hj.slice(0,8)+"01", iniMesPas=somaDias(iniMes,-1).slice(0,8)+"01";
+  const OPC=[["30","Últimos 30 dias",somaDias(hj,-29),hj],["mes","Este mês",iniMes,hj],["pas","Mês passado",iniMesPas,somaDias(iniMes,-1)]];
+  let d0="", d1="", ps=[], comPos=[], semPos=0, locs=null, L=null, camada=null, cor={}, ents=[], filtro="", vez=0;
   const ponto=p=>{
     if(num(p.entregaLat)&&num(p.entregaLng)) return {lat:+p.entregaLat,lng:+p.entregaLng};
-    const k=chaveLocCli(p), d=k&&locs[k]; if(d) return {lat:+d.lat,lng:+d.lng};
+    const k=chaveLocCli(p), d=k&&locs&&locs[k]; if(d) return {lat:+d.lat,lng:+d.lng};
     return coordDeTexto(p.localizacao);
   };
-  const comPos=ps.map(p=>({p,g:ponto(p)})).filter(x=>x.g&&Math.abs(x.g.lat)>1);
-  const semPos=ps.length-comPos.length;
-  let L; try{ L=await carregarLeaflet(); }catch(e){ area.replaceChildren(h("p",{class:"muted",style:"margin:auto;padding:20px",text:"Não deu para carregar o mapa. Verifique a internet."})); return; }
+  async function carregar(op){
+    const minha=++vez; d0=op[2]; d1=op[3]; filtro="";
+    [...periodos.children].forEach(b=>{ const on=b.dataset.k===op[0]; b.style.background=on?"var(--royal)":""; b.style.color=on?"#fff":""; });
+    info.textContent="Buscando as entregas…"; filtros.replaceChildren(); if(camada) camada.clearLayers();
+    try{
+      const [lista,snLoc]=await Promise.all([buscarPeriodo(d0,d1), locs?null:S.db.collection("locCli").get().catch(()=>null)]);
+      if(!locs){ locs={}; if(snLoc) snLoc.docs.forEach(d=>{ const x=d.data()||{}; if(x.lat&&x.lng) locs[d.id]=x; }); }
+      const vistos=new Set();
+      ps=lista.filter(p=>p.status==="entregue" && p.servico!=="transferencia").filter(p=>{ const k=p.pedidoId||p.id; if(vistos.has(k)) return false; vistos.add(k); return true; });
+    }catch(e){ if(minha===vez) info.textContent="Não deu para buscar as entregas. Tente de novo."; return; }
+    if(minha!==vez) return;
+    comPos=ps.map(p=>({p,g:ponto(p)})).filter(x=>x.g&&Math.abs(x.g.lat)>1);
+    semPos=ps.length-comPos.length;
+    ents=[...new Set(comPos.map(x=>x.p.entregadorId||""))].sort((a,b)=>String(nomeEnt(a)).localeCompare(String(nomeEnt(b))));
+    cor={}; ents.forEach((e,i)=>cor[e]=CORES[i%CORES.length]);
+    if(!mapa) return;
+    filtros.replaceChildren(chipF("","Todos ("+comPos.length+")"),...ents.map(e=>chipF(e,(e?nomeEnt(e):"Sem entregador")+" ("+comPos.filter(x=>(x.p.entregadorId||"")===e).length+")")));
+    filtros.firstChild.style.background="var(--royal)"; filtros.firstChild.style.color="#fff";
+    desenhar();
+  }
+  const CORES=["#2563eb","#dc2626","#16a34a","#ea580c","#9333ea","#0891b2","#ca8a04","#db2777","#4b5563","#65a30d"];
+  OPC.forEach(op=>{ const b=h("button",{type:"button",class:"chip","data-k":op[0],style:"font-size:12.5px;padding:4px 10px;white-space:nowrap;flex:none"},op[1]); b.addEventListener("click",()=>carregar(op)); periodos.append(b); });
+  try{ L=await carregarLeaflet(); }catch(e){ area.replaceChildren(h("p",{class:"muted",style:"margin:auto;padding:20px",text:"Não deu para carregar o mapa. Verifique a internet."})); return; }
   if(!jan.isConnected) return;
   area.replaceChildren();
   mapa=L.map(area,{zoomControl:true,preferCanvas:true}).setView([UNAI.lat,UNAI.lng],13);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(mapa);
-  const CORES=["#2563eb","#dc2626","#16a34a","#ea580c","#9333ea","#0891b2","#ca8a04","#db2777","#4b5563","#65a30d"];
-  const ents=[...new Set(comPos.map(x=>x.p.entregadorId||""))].sort((a,b)=>String(nomeEnt(a)).localeCompare(String(nomeEnt(b))));
-  const cor={}; ents.forEach((e,i)=>cor[e]=CORES[i%CORES.length]);
-  const camada=L.layerGroup().addTo(mapa);
-  let filtro="";
+  camada=L.layerGroup().addTo(mapa);
   const dataBR=d=>String(d||"").split("-").reverse().join("/");
   const escHtml=t=>String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const desenhar=()=>{
@@ -8509,9 +8521,7 @@ async function abrirMapaEntregasMes(){
   };
   const chipF=(id,txt)=>{ const b=h("button",{type:"button",class:"chip",style:"font-size:12.5px;padding:4px 10px;white-space:nowrap;flex:none"+(id?";border-left:6px solid "+cor[id]:"")},txt);
     b.addEventListener("click",()=>{ filtro=id; [...filtros.children].forEach(x=>{ x.style.background=""; x.style.color=""; }); b.style.background="var(--royal)"; b.style.color="#fff"; desenhar(); }); return b; };
-  filtros.replaceChildren(chipF("","Todos ("+comPos.length+")"),...ents.map(e=>chipF(e,(e?nomeEnt(e):"Sem entregador")+" ("+comPos.filter(x=>(x.p.entregadorId||"")===e).length+")")));
-  filtros.firstChild.style.background="var(--royal)"; filtros.firstChild.style.color="#fff";
-  setTimeout(()=>{ try{ mapa.invalidateSize(); }catch(e){} desenhar(); },100);
+  setTimeout(()=>{ try{ mapa.invalidateSize(); }catch(e){} carregar(OPC[0]); },100);
 }
 function abrirMapaEntregadores(){
   const area=h("div",{style:"flex:1;min-height:0;border-radius:12px;overflow:hidden;background:#e5e7eb;position:relative"},h("p",{class:"muted",style:"margin:auto;padding:20px;text-align:center",text:"Carregando o mapa…"}));
