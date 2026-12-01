@@ -2932,7 +2932,7 @@ function celCliente(p,extra){
 /* observação do entregador: cartinha amarela (central e comércio) */
 function verObsEntregador(p){
   abrirSheet("✉️ Observação do entregador",[
-    h("div",{style:"background:#fef3c7;border:1.5px solid #f59e0b;border-radius:12px;padding:12px;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere",text:p.obsFinalizacao||"—"}),
+    h("div",{style:"background:#fef3c7;color:#3b2a05;border:1.5px solid #f59e0b;border-radius:12px;padding:12px;font-size:17px;font-weight:600;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere",text:p.obsFinalizacao||"—"}),
     h("p",{class:"muted",style:"margin:0;font-size:13px",text:[p.entregadorNome||(p.entregadorId?nomeEnt(p.entregadorId):""),p.numero?"Pedido #"+p.numero:"",p.cliente].filter(Boolean).join(" · ")}),
     (!comercio()&&num(p.adicionais)>0&&p.adicionalMotivo)?h("p",{style:"margin:0;font-size:14px",text:"Motivo do adicional: "+p.adicionalMotivo}):null]);
 }
@@ -3004,7 +3004,7 @@ function colunasEscolhidas(){
 function estiloColunas(){
   const cols=colunasEscolhidas(), w=cols.map(k=>COLUNAS.find(c=>c.k===k).w).join(" ");
   let st=document.getElementById("estiloColunas"); if(!st){ st=document.createElement("style"); st.id="estiloColunas"; document.head.append(st); }
-  const css=".linha-ped.dyn{grid-template-columns:"+w+"}"; if(st.textContent!==css) st.textContent=css;
+  const css="body .linha-ped.dyn,body .linha-ped.dyn.com{grid-template-columns:"+w+"}"; if(st.textContent!==css) st.textContent=css;
   return cols;
 }
 function abrirColunas(){
