@@ -5781,6 +5781,12 @@ function conferirCameraPerdida(tent){
     bt]);
   bt.addEventListener("click",()=>{ fechar(); escanearDaGaleria(); });
 }
+/* texto lido da comanda: primeira letra maiúscula e o resto minúsculo ("RUA DAS HORTENCIAS" → "Rua das Hortencias") */
+function capitalizarTexto(t){
+  const peq=/^(de|da|do|das|dos|e|em|na|no|nas|nos|para|p)$/;
+  return String(t||"").toLowerCase().replace(/[\p{L}\d][\p{L}\d'’]*/gu,(w,i)=> (i>0 && peq.test(w)) ? w : w.charAt(0).toUpperCase()+w.slice(1)).replace(/\s+/g," ").trim();
+}
+function capitalizarFrase(t){ t=String(t||"").trim(); if(!t || t!==t.toUpperCase()) return t; t=t.toLowerCase(); return t.charAt(0).toUpperCase()+t.slice(1); }
 /* endereço da comanda: SEMPRE a Observação FISCAL; só se ela não tiver endereço, as outras observações; por último o campo Endereço */
 function leituraComEnderecoFiscal(sm){
   const json=sm.json.bind(sm);
@@ -5788,6 +5794,8 @@ function leituraComEnderecoFiscal(sm){
     if(prompt===PROMPT_COMANDA && r && typeof r==="object"){
       const f=String(r.enderecoFiscal||"").trim(), o=String(r.enderecoObservacoes||"").trim(), c=String(r.enderecoCampo||"").trim();
       if(f) r.endereco=f; else if(o) r.endereco=o; else if(!String(r.endereco||"").trim() && c) r.endereco=c;
+      ["cliente","clienteDoEndereco","endereco","bairro","osDestino"].forEach(k=>{ if(typeof r[k]==="string" && r[k].trim()) r[k]=capitalizarTexto(r[k]); });
+      if(typeof r.observacoes==="string") r.observacoes=capitalizarFrase(r.observacoes);
     }
     return r; } });
 }
