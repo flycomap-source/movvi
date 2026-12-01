@@ -6817,7 +6817,7 @@ function abrirConfirmacao(p,op){
     if(upd.dinheiroCom==="fatura") Object.assign(upd,{pixComercioPendente:true,pixComercioValor:num(upd.valorDinheiro)});
     // ponto exato onde a entrega foi feita (GPS do celular): o mapa do app aprende o local do cliente
     if(S.modo==="entregador" && !ehTransf(p)){ try{ const me=await Promise.race([minhaPosicao(),new Promise(r=>setTimeout(()=>r(null),2500))]);
-      if(me && (!me.prec || me.prec<=80)){ upd.entregaLat=Math.round(me.lat*1e6)/1e6; upd.entregaLng=Math.round(me.lng*1e6)/1e6;
+      if(me && (!me.prec || me.prec<=80) && pertoDeUnai(me)){ upd.entregaLat=Math.round(me.lat*1e6)/1e6; upd.entregaLng=Math.round(me.lng*1e6)/1e6;
         const k=chaveLocCli(p); if(k) S.db.doc("locCli/"+k).set({lat:upd.entregaLat,lng:upd.entregaLng,prec:me.prec||0,endereco:p.endereco||"",cliente:p.cliente||"",em:new Date().toISOString()}).catch(()=>{}); } }catch(e){} }
     try{
       await comRetry(()=>S.db.doc(p._path).update(upd));
@@ -8391,6 +8391,8 @@ setInterval(()=>{ if(gpsDeveLigar() && gps.watch===null) gpsAtualizar(); },30000
 
 /* ===== Central: mapa dos entregadores ===== */
 const UNAI={lat:-16.3575,lng:-46.9028};
+/* GPS de celular às vezes devolve um ponto em outra cidade (ex.: Campinas): longe de Unaí não vale */
+const pertoDeUnai=g=>!!g && Math.abs(+g.lat-UNAI.lat)<0.6 && Math.abs(+g.lng-UNAI.lng)<0.6;
 let leafletProm=null;
 /* biblioteca do mapa: tenta 3 endereços (se um estiver fora do ar ou lento, passa para o próximo em 7 s) */
 const LEAFLET_CDNS=["https://unpkg.com/leaflet@1.9.4/dist/","https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/"];
@@ -8475,9 +8477,9 @@ async function abrirMapaEntregasMes(){
   const OPC=[["30","Últimos 30 dias",somaDias(hj,-29),hj],["mes","Este mês",iniMes,hj],["pas","Mês passado",iniMesPas,somaDias(iniMes,-1)]];
   let d0="", d1="", ps=[], comPos=[], semPos=0, locs=null, L=null, camada=null, cor={}, ents=[], filtro="", vez=0;
   const ponto=p=>{
-    if(num(p.entregaLat)&&num(p.entregaLng)) return {lat:+p.entregaLat,lng:+p.entregaLng};
-    const k=chaveLocCli(p), d=k&&locs&&locs[k]; if(d) return {lat:+d.lat,lng:+d.lng};
-    return coordDeTexto(p.localizacao);
+    const a={lat:+p.entregaLat,lng:+p.entregaLng}; if(num(p.entregaLat)&&num(p.entregaLng)&&pertoDeUnai(a)) return a;
+    const k=chaveLocCli(p), d=k&&locs&&locs[k]; if(d&&pertoDeUnai(d)) return {lat:+d.lat,lng:+d.lng};
+    const c=coordDeTexto(p.localizacao); return pertoDeUnai(c)?c:null;
   };
   async function carregar(op){
     const minha=++vez; d0=op[2]; d1=op[3]; filtro="";
@@ -8490,7 +8492,7 @@ async function abrirMapaEntregasMes(){
       ps=lista.filter(p=>p.status==="entregue" && p.servico!=="transferencia").filter(p=>{ const k=p.pedidoId||p.id; if(vistos.has(k)) return false; vistos.add(k); return true; });
     }catch(e){ if(minha===vez) info.textContent="Não deu para buscar as entregas. Tente de novo."; return; }
     if(minha!==vez) return;
-    comPos=ps.map(p=>({p,g:ponto(p)})).filter(x=>x.g&&Math.abs(x.g.lat)>1);
+    comPos=ps.map(p=>({p,g:ponto(p)})).filter(x=>x.g);
     semPos=ps.length-comPos.length;
     ents=[...new Set(comPos.map(x=>x.p.entregadorId||""))].sort((a,b)=>String(nomeEnt(a)).localeCompare(String(nomeEnt(b))));
     cor={}; ents.forEach((e,i)=>cor[e]=CORES[i%CORES.length]);
@@ -8514,11 +8516,31 @@ async function abrirMapaEntregasMes(){
     const vis=comPos.filter(x=>!filtro||(x.p.entregadorId||"")===filtro);
     vis.forEach(({p,g})=>{
       const m=L.circleMarker([g.lat,g.lng],{radius:6,color:"#fff",weight:1.5,fillColor:cor[p.entregadorId||""],fillOpacity:.85});
-      m.bindPopup('<b>'+escHtml(p.cliente||"Cliente")+'</b><br>'+escHtml(endComBairro(p))+'<br><span style="color:#555">'+dataBR(p.data)+(p.coletaEmpresa?' · '+escHtml(p.coletaEmpresa):'')+(p.entregadorId?' · '+escHtml(nomeEnt(p.entregadorId)):'')+'</span>');
+      const pop=h("div",{style:"display:flex;flex-direction:column;gap:3px;min-width:190px;font:13px system-ui"},
+        h("b",{style:"font-size:14px",text:p.cliente||"Cliente"}),h("span",{text:endComBairro(p)}),
+        h("span",{style:"color:#555",text:dataBR(p.data)+(p.coletaEmpresa?" · "+p.coletaEmpresa:"")+(p.entregadorId?" · "+nomeEnt(p.entregadorId):"")}),
+        h("button",{type:"button",style:"margin-top:4px;border:0;border-radius:8px;background:#E67E22;color:#fff;font:700 13px system-ui;padding:7px 10px;cursor:pointer",onclick:()=>corrigirPonto(p,g,m)},"📍 Corrigir posição"));
+      m.bindPopup(pop);
       m.addTo(camada); ll.push([g.lat,g.lng]); });
     info.textContent=vis.length+" entregas no mapa · "+dataBR(d0)+" a "+dataBR(d1)+(semPos?" · "+semPos+" sem localização (finalizadas sem GPS)":"");
     if(ll.length>1) mapa.fitBounds(ll,{padding:[30,30],maxZoom:15});
   };
+  // corrigir: arrasta o ponto ou toca no lugar certo do mapa; salva na entrega e no local do cliente
+  let corrigindo=null; const aviso=h("div",{style:"position:absolute;z-index:1000;left:8px;right:8px;top:8px;background:#E67E22;color:#fff;font:700 13px system-ui;padding:8px 10px;border-radius:10px;display:flex;gap:8px;align-items:center",hidden:true});
+  area.style.position="relative";
+  const salvarPonto=async(p,ll,m)=>{
+    const lat=Math.round(ll.lat*1e6)/1e6, lng=Math.round(ll.lng*1e6)/1e6;
+    try{ if(p._path) await S.db.doc(p._path).update({entregaLat:lat,entregaLng:lng,entregaPrec:0});
+      const k=chaveLocCli(p); if(k) await S.db.doc("locCli/"+k).set({lat,lng,prec:0,manual:true,endereco:p.endereco||"",cliente:p.cliente||"",em:new Date().toISOString()});
+      p.entregaLat=lat; p.entregaLng=lng; if(k&&locs) locs[k]={lat,lng,manual:true};
+      m.setLatLng([lat,lng]); toast("Posição corrigida: "+(p.cliente||p.endereco||"cliente")); }
+    catch(e){ toast("Não deu para salvar a posição. Tente de novo."); }
+  };
+  const fimCorrigir=()=>{ if(!corrigindo) return; try{ corrigindo.m.closePopup(); }catch(e){} corrigindo=null; aviso.hidden=true; mapa.off("click",cliqueCorrigir); };
+  const cliqueCorrigir=ev=>{ if(!corrigindo) return; const c=corrigindo; fimCorrigir(); salvarPonto(c.p,ev.latlng,c.m); };
+  const corrigirPonto=(p,g,m)=>{ fimCorrigir(); corrigindo={p,m}; try{ mapa.closePopup(); }catch(e){}
+    aviso.replaceChildren(h("span",{style:"flex:1",text:"Toque no mapa no lugar certo de "+(p.cliente||p.endereco||"cliente")}),h("button",{type:"button",style:"border:0;border-radius:8px;background:#fff;color:#E67E22;font:700 12px system-ui;padding:4px 8px",onclick:fimCorrigir},"Cancelar"));
+    aviso.hidden=false; if(!area.contains(aviso)) area.append(aviso); mapa.on("click",cliqueCorrigir); mapa.setView([g.lat,g.lng],Math.max(mapa.getZoom(),16)); };
   const chipF=(id,txt)=>{ const b=h("button",{type:"button",class:"chip",style:"font-size:12.5px;padding:4px 10px;white-space:nowrap;flex:none"+(id?";border-left:6px solid "+cor[id]:"")},txt);
     b.addEventListener("click",()=>{ filtro=id; [...filtros.children].forEach(x=>{ x.style.background=""; x.style.color=""; }); b.style.background="var(--royal)"; b.style.color="#fff"; desenhar(); }); return b; };
   setTimeout(()=>{ try{ mapa.invalidateSize(); }catch(e){} carregar(OPC[0]); },100);
@@ -8675,7 +8697,7 @@ const coordDeTexto=t=>{ const m=String(t||"").match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\
 async function localDoCliente(p){
   // 1º o ponto real desta entrega (GPS ao finalizar); 2º o ponto aprendido numa entrega anterior ou corrigido no mapa
   // (vale mais que a localização copiada do cadastro, que pode ter vindo de uma busca errada); 3º a localização do pedido
-  if(num(p.entregaLat)&&num(p.entregaLng)) return {lat:p.entregaLat,lng:p.entregaLng,fonte:"ponto desta entrega"};
+  if(num(p.entregaLat)&&num(p.entregaLng)&&pertoDeUnai({lat:p.entregaLat,lng:p.entregaLng})) return {lat:p.entregaLat,lng:p.entregaLng,fonte:"ponto desta entrega"};
   const c=coordDeTexto(p.localizacao);
   const k=chaveLocCli(p);
   if(k){ try{ const sn=await S.db.doc("locCli/"+k).get(); const d=sn.exists?(sn.data()||{}):null;
