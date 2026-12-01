@@ -987,6 +987,15 @@ const central = () => S.modo==="central";
 const comercio = () => S.modo==="comercio";
 const STATUS_LOJA = {solicitado:["Aguardando entregador","pend"],aceita:["Entregador indo coletar",""],a_caminho:["Em rota","" ],entregue:["Entregue","ok"],recusado:["Recusado","acert"],cancelado:["Cancelado","acert"],excluido:["Excluído","acert"]};
 /* ordem alfabética (sem diferenciar acento e maiúscula) */
+/* nome todo em MAIÚSCULAS → "Primeira Letra Maiúscula" (a central corrige no cadastro uma vez) */
+function nomeSoMaiusculo(n){ n=String(n||""); return /\p{Lu}{2}/u.test(n) && n===n.toUpperCase() && n!==n.toLowerCase(); }
+const _maiCorrigidos=new Set();
+function corrigirNomesMaiusculos(col,lista){
+  if(!central() || S.limitada) return;
+  (lista||[]).forEach(x=>{ if(!x||!x.id||!nomeSoMaiusculo(x.nome)||_maiCorrigidos.has(col+"/"+x.id)) return;
+    _maiCorrigidos.add(col+"/"+x.id); const novo=capitalizarTexto(x.nome); if(!novo||novo===x.nome) return;
+    x.nome=novo; S.db.collection(col).doc(x.id).update({nome:novo}).catch(e=>console.warn("nome",e)); });
+}
 const porNome=(a,b)=>String(a&&a.nome||"").localeCompare(String(b&&b.nome||""),"pt-BR",{sensitivity:"base"});
 const membro = id => S.equipe.find(e=>e.id===id);
 const nomeEnt = id => central() ? ((membro(id)||{}).nome || "Sem entregador") : (id===S.eu ? S.euNome : "—");
@@ -10223,13 +10232,13 @@ $("#acDe").value=periodo("mes")[0]; $("#acAte").value=hoje();
     if(!S.limitada){ ouvirRecados();   // recados, avisos de Pix, transferências e bate-papo com os entregadores
       exigirSenha("central"); }
     db.collection("equipe").onSnapshot(snap=>{
-      S.equipe=snap.docs.map(d=>({id:d.id,...d.data()})).filter(e=>e.nome).sort(porNome);
+      S.equipe=snap.docs.map(d=>({id:d.id,...d.data()})).filter(e=>e.nome); corrigirNomesMaiusculos("equipe",S.equipe); S.equipe.sort(porNome);
       renderQuem(); renderChips(); renderEquipe(); renderAcertos(); renderPedidos();
       if(viewAtual==="acerto") prepararAcerto();
       assinarDia(); reassinarExtras();
     },e=>console.warn(e));
     db.collection("comercios").onSnapshot(snap=>{
-      S.comercios=snap.docs.map(d=>({id:d.id,...d.data()})).filter(c=>c.nome).sort(porNome);
+      S.comercios=snap.docs.map(d=>({id:d.id,...d.data()})).filter(c=>c.nome); corrigirNomesMaiusculos("comercios",S.comercios); S.comercios.sort(porNome);
       renderComercios(); reassinarExtras();
     },e=>console.warn(e));
     let primeiraSol=true;
