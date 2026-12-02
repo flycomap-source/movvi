@@ -3167,6 +3167,7 @@ function cartaoPedidoBase(p){
               return [col,ent].filter(Boolean).join(" · ")||("🧭 "+r.n+"ª de "+r.de); })()+((S.modo==="entregador"||central())?" ▾":"")})
         : p.rotaId?h("span",{class:"pill",style:p.rotaOrdem?"background:var(--royal);color:#fff":"",text:p.rotaOrdem?"Parada "+p.rotaOrdem+" de "+(p.rotaQtd||"?"):"Rota · "+(p.rotaQtd||"?")+" entregas"}):null,
       p.pagamentoAlterado?h("span",{class:"pill pend",text:textoPagAlterado(p)}):null,
+      (p.coletaNoCliente && !entregue)?h("span",{class:"pill alerta",text:"⇅ Buscar no cliente e levar para "+(p.coletaEmpresa||"a loja")}):null,
       (p.reabertoEm && !entregue)?h("span",{class:"pill alerta",text:p.retornoPago?"↩️ Retornar ao cliente · retorno pago":"↩️ Retornar ao cliente"}):null,
       botaoTrocoPix(p)),
     p.servicoTipo==="outros"?h("div",{class:"obs",style:"font-style:normal;font-weight:800;color:var(--royal)",text:"➕ "+nomeServico(p)}):null,
@@ -6316,6 +6317,19 @@ function abrirPedido(p,arquivoComanda,pre){
   const blocoServ=h("div",{class:"campo"},h("span",{class:"lbl",text:"Tipo de serviço"}),h("div",{style:"display:flex;gap:8px"},btEntrega,btOutros),campoServDesc);
   const dicaServ=h("div",{class:"muted",style:"font-size:12px",hidden:true,text:"Levar mercadoria de uma loja para outra ou buscar receita. Nada a cobrar do cliente e o telefone é opcional."});
   const tituloDestino=h("div",{class:"eyebrow",text:"Entrega"});
+  /* trocar coleta ⇄ entrega (ex.: buscar uma mercadoria na casa da cliente e levar para a loja) */
+  let colBairro=p.coletaBairro||"", coletaNoCliente=!!p.coletaNoCliente;
+  const btTrocaCE=h("button",{type:"button",class:"btn sec full",style:"gap:8px;border-style:dashed","aria-label":"Trocar o endereço de coleta com o de entrega"},
+    h("span",{style:"font-size:20px",text:"⇅"}),h("span",{text:"Trocar coleta ⇄ entrega"}));
+  const marcaTroca=()=>{ btTrocaCE.style.borderColor=coletaNoCliente?"#E67E22":""; btTrocaCE.style.color=coletaNoCliente?"#E67E22":"";
+    btTrocaCE.lastChild.textContent=coletaNoCliente?"Trocado: busca no cliente e entrega na loja (toque para desfazer)":"Trocar coleta ⇄ entrega"; };
+  btTrocaCE.addEventListener("click",()=>{
+    const ce=fColEnd.value, ee=fEnd.value, bb=fBairro.value;
+    fColEnd.value=ee; fEnd.value=ce; fBairro.value=colBairro||""; colBairro=bb; coletaNoCliente=!coletaNoCliente; marcaTroca();
+    fEnd.dispatchEvent(new Event("input")); fBairro.dispatchEvent(new Event("change"));
+    toast(coletaNoCliente?"Coleta e entrega trocadas":"Coleta e entrega voltaram ao normal");
+  });
+  marcaTroca();
   const lblEnd=h("label",{for:"pEnd",text:"Endereço de entrega"});
   const lblTel=h("label",{for:"pTel",text:"Telefone / WhatsApp do cliente"});
   const blocoPagForm=h("div",{style:"display:flex;flex-direction:column;gap:12px"});
@@ -6372,6 +6386,7 @@ function abrirPedido(p,arquivoComanda,pre){
       central()?h("div",{class:"campo"},h("label",{for:"pAdic",text:"Adicionais para o entregador ("+fmt(VALOR_ADICIONAL)+" cada)"}),fAdic):null,
       central()?h("div",{class:"campo"},h("label",{for:"pRecBonus",text:"Recado sobre o bônus/adicional (opcional)"}),fRecBonus):null,
       btRetorno),
+    central()?btTrocaCE:null,
     h("div",{class:"painel"},
       tituloDestino,
       (wrapEntrega=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
@@ -6441,7 +6456,7 @@ function abrirPedido(p,arquivoComanda,pre){
     if(!entId && !comercio() && !(central() && (novo||aguardandoEnt))){ msg.hidden=false; msg.textContent="Escolha o entregador. Se a lista estiver vazia, cadastre a equipe na aba Equipe."; return; }
     const dados={
       numero:novo?"":(p.numero||""), data:fData.value||S.dia,
-      coletaEmpresa:comercio()?S.euNome:fEmp.value.trim(), coletaEndereco:comercio()?S.euEndereco:fColEnd.value.trim(),
+      coletaEmpresa:comercio()?S.euNome:fEmp.value.trim(), coletaEndereco:comercio()?S.euEndereco:fColEnd.value.trim(),coletaBairro:comercio()?"":colBairro,coletaNoCliente:comercio()?false:coletaNoCliente,
       cliente:fCli.value.trim(), clienteCodigo:fCli.dataset.cliente||p.clienteCodigo||"", pedidoComercio:fPedCom.value.trim(), atendente:atendLido||"",
       bairro: servico==="transferencia" ? (p.bairro||"") : fBairro.value.trim(),
       bonusPct,
