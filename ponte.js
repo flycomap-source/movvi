@@ -64,8 +64,8 @@
         const row = p.new && p.new.path ? p.new : p.old;
         if (!row) return;
         const col = row.col || partes(row.path).slice(0, -1).join("/");
-        (ouvintes.get(col) || []).forEach((fn) => fn());
-        (ouvintesDoc.get(row.path) || []).forEach((fn) => fn());
+        (ouvintes.get(col) || []).forEach((fn) => fn(p));
+        (ouvintesDoc.get(row.path) || []).forEach((fn) => fn(p));
       })
       .subscribe((st) => {
         if (st === "CHANNEL_ERROR" || st === "TIMED_OUT") { canal = null; setTimeout(ligarCanal, 3000); }
@@ -76,8 +76,11 @@
   const avisarLocal = (col, path) => { setTimeout(() => { (ouvintes.get(col) || []).forEach((fn) => fn()); (ouvintesDoc.get(path) || []).forEach((fn) => fn()); }, 0); };
   const somar = (mapa, k, fn) => { if (!mapa.has(k)) mapa.set(k, new Set()); mapa.get(k).add(fn); return () => { const s = mapa.get(k); if (s) { s.delete(fn); if (!s.size) mapa.delete(k); } }; };
   // quando o celular volta do segundo plano, recarrega tudo
+  // (economia de internet: só se ficou mais de 1 minuto fora; o canal ao vivo cobre o resto)
+  let escondidoEm = 0;
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") { ouvintes.forEach((s) => s.forEach((fn) => fn())); ouvintesDoc.forEach((s) => s.forEach((fn) => fn())); }
+    if (document.visibilityState === "hidden") { escondidoEm = Date.now(); return; }
+    if (document.visibilityState === "visible" && (!escondidoEm || Date.now() - escondidoEm > 60000 || !canal)) { ouvintes.forEach((s) => s.forEach((fn) => fn())); ouvintesDoc.forEach((s) => s.forEach((fn) => fn())); }
   });
 
   /* ------------------------- Consultas ------------------------- */
@@ -128,6 +131,20 @@
       },
       onSnapshot: (cb, cbErro) => {
         let anterior = new Map(); let vivo = true; let timer = 0; let rodando = false; let denovo = false;
+        let estado = null; // path -> linha {path,data}: espelho local da consulta
+        const publicar = (linhas, primeira) => {
+          const atual = new Map(linhas.map((l) => [l.path, JSON.stringify(l.data)]));
+          const docs = linhas.map((l) => DocSnap(l.path, l));
+          const mud = [];
+          docs.forEach((d, i) => {
+            const p = col + "/" + d.id;
+            if (!anterior.has(p)) mud.push({ type: "added", doc: d, oldIndex: -1, newIndex: i });
+            else if (anterior.get(p) !== atual.get(p)) mud.push({ type: "modified", doc: d, oldIndex: i, newIndex: i });
+          });
+          anterior.forEach((json, p) => { if (!atual.has(p)) mud.push({ type: "removed", doc: DocSnap(p, { data: JSON.parse(json) }), oldIndex: -1, newIndex: -1 }); });
+          anterior = atual;
+          if (primeira || mud.length) cb(QuerySnap(docs, mud));
+        };
         const rodar = async () => {
           if (!vivo) return;
           if (rodando) { denovo = true; return; }
@@ -135,24 +152,42 @@
           try {
             const linhas = await buscarColecao(col, filtros, ordem, limite);
             if (!vivo) return;
-            const atual = new Map(linhas.map((l) => [l.path, JSON.stringify(l.data)]));
-            const docs = linhas.map((l) => DocSnap(l.path, l));
-            const mud = [];
-            docs.forEach((d, i) => {
-              const p = col + "/" + d.id;
-              if (!anterior.has(p)) mud.push({ type: "added", doc: d, oldIndex: -1, newIndex: i });
-              else if (anterior.get(p) !== atual.get(p)) mud.push({ type: "modified", doc: d, oldIndex: i, newIndex: i });
-            });
-            anterior.forEach((json, p) => { if (!atual.has(p)) mud.push({ type: "removed", doc: DocSnap(p, { data: JSON.parse(json) }), oldIndex: -1, newIndex: -1 }); });
+            estado = new Map(linhas.map((l) => [l.path, l]));
             const primeira = !rodar.ja; rodar.ja = true;
-            anterior = atual;
-            if (primeira || mud.length) cb(QuerySnap(docs, mud));
+            publicar(linhas, primeira);
           } catch (e) { if (cbErro) cbErro(erro(e)); else console.warn("onSnapshot", col, e); }
           finally { rodando = false; if (denovo) { denovo = false; agendar(); } }
         };
         const agendar = () => { clearTimeout(timer); timer = setTimeout(rodar, 250); };
+        // a linha mudada confere com os filtros desta consulta?
+        const txt = (x) => (x === null || x === undefined ? null : typeof x === "object" ? JSON.stringify(x) : String(x));
+        const confere = (data) => filtros.every(([f, op, v]) => {
+          const a = data ? data[f] : undefined, av = txt(a);
+          if (op === "==") return v === null ? (a === null || a === undefined) : av === txt(v);
+          if (op === "!=") return av !== null && av !== txt(v);
+          if (op === "in") return (v || []).map(txt).includes(av);
+          if (op === "array-contains") return Array.isArray(a) && a.some((x) => txt(x) === txt(v));
+          if (av === null) return false;
+          const b = txt(v);
+          return op === ">=" ? av >= b : op === "<=" ? av <= b : op === ">" ? av > b : op === "<" ? av < b : false;
+        });
+        const ordenar = (linhas) => {
+          if (!ordem.length) return linhas.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+          return linhas.sort((x, y) => { for (const [f, dir] of ordem) { const a = txt(x.data && x.data[f]), b = txt(y.data && y.data[f]);
+            if (a === b) continue; if (a === null) return 1; if (b === null) return -1; const r = a < b ? -1 : 1; return dir === "desc" ? -r : r; } return 0; });
+        };
+        const aoEvento = (p) => {
+          if (!vivo) return;
+          // sem o dado da mudança (gravação local, volta do segundo plano, reconexão) ou consulta com limite: busca de novo
+          const novoReg = p && p.new && p.new.path ? p.new : null, velho = p && p.old && p.old.path ? p.old : null;
+          if (!p || limite || !estado || rodando || (!novoReg && !velho) || (novoReg && novoReg.data === undefined)) { agendar(); return; }
+          const path = (novoReg || velho).path;
+          if (novoReg && confere(novoReg.data)) estado.set(path, { path, data: novoReg.data });
+          else estado.delete(path);
+          publicar(ordenar([...estado.values()]), false);
+        };
         ligarCanal();
-        const tirar = somar(ouvintes, col, agendar);
+        const tirar = somar(ouvintes, col, aoEvento);
         rodar();
         return () => { vivo = false; clearTimeout(timer); tirar(); };
       },
@@ -207,7 +242,11 @@
           } catch (e) { if (cbErro) cbErro(erro(e)); }
         };
         ligarCanal();
-        const tirar = somar(ouvintesDoc, path, () => { clearTimeout(timer); timer = setTimeout(rodar, 200); });
+        const tirar = somar(ouvintesDoc, path, (p) => {
+          const novoReg = p && p.new && p.new.path === path ? p.new : null;
+          if (novoReg && novoReg.data !== undefined) { const j = JSON.stringify(novoReg.data); if (vivo && j !== ultimo) { ultimo = j; cb(DocSnap(path, { path, data: novoReg.data })); } return; }
+          if (p && p.eventType === "DELETE" && p.old && p.old.path === path) { if (vivo && ultimo !== "null") { ultimo = "null"; cb(DocSnap(path, null)); } return; }
+          clearTimeout(timer); timer = setTimeout(rodar, 200); });
         rodar();
         return () => { vivo = false; clearTimeout(timer); tirar(); };
       },
