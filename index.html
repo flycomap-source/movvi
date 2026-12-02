@@ -2746,12 +2746,14 @@ async function marcarEmRota(lista, rota){
   }
 }
 function blocoRota(p){
+  // coleta e entrega trocadas (busca na casa do cliente e leva para a loja): nomes e WhatsApp trocam de lugar na tela
+  if(p && p.coletaNoCliente) p={...p,coletaEmpresa:p.cliente||"Cliente",cliente:p.coletaEmpresa||"",_telColeta:p.telefone||"",telefone:telEmpresa(p.coletaEmpresa)||"",clienteCodigo:""};
   const temColeta = p.coletaEmpresa || p.coletaEndereco;
   return h("div",{class:"coleta"},
     temColeta?h("div",{class:"rota de"},
       h("b",{text:"Coletar em"}),
       p.coletaEmpresa?h("div",{style:"display:flex;align-items:center;gap:8px;flex-wrap:wrap"},h("span",{class:"emp",text:p.coletaEmpresa}),
-        (!comercio()&&telEmpresa(p.coletaEmpresa))?(()=>{ const a=h("a",{href:linkWhats(telEmpresa(p.coletaEmpresa)),target:"_blank",rel:"noopener","aria-label":"WhatsApp de "+p.coletaEmpresa,title:"WhatsApp de "+p.coletaEmpresa,
+        (!comercio()&&(p._telColeta||telEmpresa(p.coletaEmpresa)))?(()=>{ const a=h("a",{href:linkWhats(p._telColeta||telEmpresa(p.coletaEmpresa)),target:"_blank",rel:"noopener","aria-label":"WhatsApp de "+p.coletaEmpresa,title:"WhatsApp de "+p.coletaEmpresa,
             style:"display:inline-flex;align-items:center;color:#1FAF55;padding:4px",onclick:e=>e.stopPropagation()});
           a.innerHTML='<svg width="1.15em" height="1.15em" viewBox="0 0 24 24" aria-hidden="true" style="font-size:17px">'+SVG_WHATS+'</svg>'; return a; })():null):null,
       p.coletaEndereco?(!comercio()?(()=>{ const a=h("a",{class:p.coletaEmpresa?"sub":"end",href:linkMaps(p.coletaEndereco),target:"_blank",rel:"noopener",title:"Abrir o comércio no mapa",
@@ -6317,12 +6319,18 @@ function abrirPedido(p,arquivoComanda,pre){
   const blocoServ=h("div",{class:"campo"},h("span",{class:"lbl",text:"Tipo de serviço"}),h("div",{style:"display:flex;gap:8px"},btEntrega,btOutros),campoServDesc);
   const dicaServ=h("div",{class:"muted",style:"font-size:12px",hidden:true,text:"Levar mercadoria de uma loja para outra ou buscar receita. Nada a cobrar do cliente e o telefone é opcional."});
   const tituloDestino=h("div",{class:"eyebrow",text:"Entrega"});
+  const tituloColeta=h("div",{class:"eyebrow",text:"Coleta"});
   /* trocar coleta ⇄ entrega (ex.: buscar uma mercadoria na casa da cliente e levar para a loja) */
   let colBairro=p.coletaBairro||"", coletaNoCliente=!!p.coletaNoCliente;
   const btTrocaCE=h("button",{type:"button",class:"btn sec full",style:"gap:8px;border-style:dashed","aria-label":"Trocar o endereço de coleta com o de entrega"},
     h("span",{style:"font-size:20px",text:"⇅"}),h("span",{text:"Trocar coleta ⇄ entrega"}));
   const marcaTroca=()=>{ btTrocaCE.style.borderColor=coletaNoCliente?"#E67E22":""; btTrocaCE.style.color=coletaNoCliente?"#E67E22":"";
-    btTrocaCE.lastChild.textContent=coletaNoCliente?"Trocado: busca no cliente e entrega na loja (toque para desfazer)":"Trocar coleta ⇄ entrega"; };
+    btTrocaCE.lastChild.textContent=coletaNoCliente?"Trocado: busca no cliente e entrega na loja (toque para desfazer)":"Trocar coleta ⇄ entrega";
+    const cli=fCli.value.trim()||"cliente", loja=fEmp.value.trim()||"loja";
+    tituloColeta.textContent=coletaNoCliente?"Coleta · na casa de "+cli:"Coleta";
+    tituloDestino.textContent=coletaNoCliente?"Entrega · levar para "+loja:"Entrega";
+    tituloColeta.style.color=tituloDestino.style.color=coletaNoCliente?"#E67E22":""; };
+  fCli.addEventListener("input",()=>{ if(coletaNoCliente) marcaTroca(); }); fEmp.addEventListener("input",()=>{ if(coletaNoCliente) marcaTroca(); });
   btTrocaCE.addEventListener("click",()=>{
     const ce=fColEnd.value, ee=fEnd.value, bb=fBairro.value;
     fColEnd.value=ee; fEnd.value=ce; fBairro.value=colBairro||""; colBairro=bb; coletaNoCliente=!coletaNoCliente; marcaTroca();
@@ -6364,7 +6372,7 @@ function abrirPedido(p,arquivoComanda,pre){
     sincServ();
     const tr=servico==="transferencia";
     dicaServ.hidden=!tr; blocoPagForm.hidden=tr; blocoLojas.hidden=!tr;
-    tituloDestino.textContent=tr?"Destino":"Entrega";
+    tituloDestino.textContent=tr?"Destino":"Entrega"; if(!tr && coletaNoCliente) marcaTroca();
     lblEnd.textContent=tr?"Para onde levar (endereço)":"Endereço de entrega";
     lblTel.textContent=tr?"Telefone de contato (opcional)":"Telefone / WhatsApp do cliente";
     if(tr){ pag="pix"; receita=false; atuRec(); }
@@ -6377,7 +6385,7 @@ function abrirPedido(p,arquivoComanda,pre){
     h("div",{class:"linha"},h("div",{class:"campo"},h("label",{for:"pNum",text:"Pedido nº"}),fNum),h("div",{class:"campo"},h("label",{for:"pData",text:"Data"}),fData)),
     campoPedCom,
     comercio()?null:h("div",{class:"painel"},
-      h("div",{class:"eyebrow",text:"Coleta"}),
+      tituloColeta,
       (wrapColeta=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
         campoEmpresa("pEmp",fEmp,fColEnd,dl),
         h("div",{class:"campo"},h("label",{for:"pColEnd",text:"Endereço de coleta"}),fColEnd))),
