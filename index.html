@@ -4146,6 +4146,26 @@ function quase(a,b){
 }
 function complemento(e){ const m=semAcento(e).match(/\b(?:ap|apt|apto|apartamento|casa|cs|sala|lj|loja)\.?\s*(\d+[a-z]?)/); return m?m[1]:""; }
 function mesmoLugar(a,b){ if(!mesmoEndereco(a,b)) return false; const x=complemento(a), y=complemento(b); return !x||!y||x===y; }
+/* trava de entrega repetida: mesmo endereço (e apto) + mesmo comércio já lançado hoje e não cancelado/excluído */
+function entregaRepetida(end,emp,ignorarId){
+  end=String(end||"").trim(); if(end.length<5) return null; const e=slug(emp||""), d=hoje();
+  return (S.pedidosDia||[]).find(p=>p && p.id!==ignorarId && (p.data||d)===d && !["cancelado","excluido","recusado"].includes(p.status) && p.endereco
+    && slug(p.coletaEmpresa||"")===e && mesmoLugar(p.endereco,end))||null;
+}
+function confirmarRepetidas(achados){
+  return new Promise(res=>{
+    const hora=p=>{ const t=p.criadoEm||p.emRotaEm||""; return t?new Date(t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):""; };
+    const sim=h("button",{class:"btn sec full",type:"button"},"Lançar mesmo assim"), nao=h("button",{class:"btn full",type:"button"},"Não lançar (é repetida)");
+    let fim=false; abrirSheet.aoFechar=()=>{ if(!fim){ fim=true; res(false); } };
+    const fc=abrirSheet("⚠️ Entrega já lançada hoje",[
+      h("p",{style:"margin:0;font-size:15px",text:achados.length>1?"Estas entregas já foram lançadas hoje:":"Esta entrega já foi lançada hoje:"}),
+      ...achados.map(a=>h("div",{class:"painel",style:"gap:2px;border-color:#E67E22"},h("b",{text:(a.p.numero?"#"+a.p.numero+" · ":"")+"lançada às "+hora(a.p)+(a.p.entregadorId?" · "+nomeEnt(a.p.entregadorId):"")}),
+        h("span",{text:a.p.endereco}),h("span",{class:"muted",style:"font-size:13px",text:(a.p.cliente||"")+(a.p.coletaEmpresa?" · "+a.p.coletaEmpresa:"")}))),
+      h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Se a comanda foi fotografada de novo por engano, não lance. Se é outro pedido para o mesmo endereço, pode lançar."}),nao,sim]);
+    const acabar=v=>{ if(fim) return; fim=true; fc(); res(v); };
+    sim.addEventListener("click",()=>acabar(true)); nao.addEventListener("click",()=>acabar(false));
+  });
+}
 function mesmoEndereco(a,b){
   const x=chaveEndereco(a), y=chaveEndereco(b);
   if(!x.numero || x.numero!==y.numero || !x.palavras.length || !y.palavras.length) return false;
@@ -4984,6 +5004,8 @@ function abrirRota(op){
     // paradas vazias (sem nome, endereço nem telefone) não contam
     for(let i=lista.length-1;i>=0;i--) if(!lista[i].cliente && !lista[i].endereco && !lista[i].telefone){ lista.splice(i,1); }
     if(!lista.length){ msg.hidden=false; msg.textContent="Escaneie ou adicione pelo menos uma comanda."; return; }
+    if(lista.length>1){ const rep=lista.map(x=>({x,p:entregaRepetida(x.endereco,fEmp.value.trim())})).filter(r=>r.p);
+      if(rep.length && !(await confirmarRepetidas(rep))) return; }
     if(lista.length===1){   // só uma comanda: vira uma entrega normal (abre o formulário para conferir e lançar)
       const x=lista[0]; limparRascCentral(); fechar();
       abrirPedido(null,null,{atendente:x.atendente||"",cliente:x.cliente,telefone:x.telefone,endereco:x.endereco,bairro:x.bairro,pagamento:x.pagamento,valorDinheiro:x.valorDinheiro,valorCartao:x.valorCartao,valorNota:x.valorNota,obs:x.obs,
@@ -5502,6 +5524,8 @@ function montarRotaPorFotos(restaurar,op){
       if(x.pag==="dinheiro" && !num(x.valor)){ msg.hidden=false; msg.textContent="Parada "+(i+1)+": informe o valor a receber em dinheiro."; return; }
     }
     if(paradas.some(x=>x.adicOk===null && (S.bairrosAdic||[]).length && bairroDaParada(x))){ msg.hidden=false; msg.textContent="Confirme se as entregas em bairro afastado têm adicional (Confirmar ou Não tem)."; return; }
+    { const rep=paradas.map(x=>({x,p:entregaRepetida(x.end,x.empresa)})).filter(r=>r.p);
+      if(rep.length && !(await confirmarRepetidas(rep))) return; }
     const adRota=adicionaisDaRota();
     salvar.disabled=true; salvar.textContent="Lançando…";
     try{
@@ -6467,6 +6491,7 @@ function abrirPedido(p,arquivoComanda,pre){
     if(!fEnd.value.trim() && !fCli.value.trim()){ msg.hidden=false; msg.textContent="Informe o nome do cliente ou o endereço de entrega."; return; }
     if(comercio() && !servicoTaxaFixa(servico,pag) && num(fTaxa.value)<TAXA_MIN_COMERCIO) fTaxa.value=fmtInput(Math.max(num(S.euTaxa),TAXA_MIN_COMERCIO));
     if(pag==="dinheiro" && !num(fDin.value)){ msg.hidden=false; msg.textContent="Informe o valor que o entregador vai receber em dinheiro."; return; }
+    if(novo){ const r=entregaRepetida(fEnd.value,comercio()?(S.euNome||""):fEmp.value.trim()); if(r && !(await confirmarRepetidas([{p:r}]))) return; }
     if((central()||comercio()) && pag==="cartao" && !num(fCartao.value)){ msg.hidden=false; msg.textContent="Informe o valor total do pedido para cobrar no cartão."; try{ fCartao.focus(); }catch(e){} return; }
     if((central()||comercio()) && pag==="convenio" && !num(fNota.value)){ msg.hidden=false; msg.textContent="Informe o valor total da nota que o cliente vai assinar."; try{ fNota.focus(); }catch(e){} return; }
     if(outrosServ && !servSub && !fServDesc.value.trim()){ msg.hidden=false; msg.textContent="Escolha o serviço (buscar receita, transferência, entregar convênio ou trocar dinheiro) ou escreva o que é para fazer."; return; }
