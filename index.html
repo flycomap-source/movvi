@@ -1333,7 +1333,7 @@ $("#btnDisp").addEventListener("click",async()=>{
 });
 function linhasControle(){
   const itens=[];
-  S.equipe.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).forEach(e=>itens.push({tipo:"Entregador",nome:e.nome,uid:e.uid,ativo:e.ativo!==false,disp:e.uid?S.disp[e.uid]!==false:null,
+  S.equipe.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).forEach(e=>itens.push({tipo:"Entregador",nome:e.nome,uid:e.uid,ativo:e.ativo!==false,disp:e.uid?S.disp[e.uid]!==false:null,ent:e,
     alternar:async()=>{ const ativo=e.ativo===false; await comRetry(()=>S.db.doc("equipe/"+e.id).update({ativo})); await sincronizarVinculo(e,{ativo}); }}));
   S.comercios.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).forEach(c=>itens.push({tipo:"Comércio",nome:c.nome,uid:c.uid,ativo:c.ativo!==false,disp:null,
     alternar:async()=>{ const ativo=c.ativo===false; await comRetry(()=>S.db.doc("comercios/"+c.id).update({ativo})); if(c.uid) await comRetry(()=>S.db.doc("vinculos/"+c.uid).set({tipo:"comercio",comercioId:c.id,nome:c.nome,endereco:c.endereco||"",taxa:num(c.taxa??TAXA_PADRAO),ativo})); }}));
@@ -1348,10 +1348,19 @@ function linhasControle(){
       try{ await it.alternar(); toast(it.nome+(it.ativo?" bloqueado":" desbloqueado")); }
       catch(e){ b.disabled=false; toast("Não foi possível alterar ("+(e&&e.code||"erro")+")."); }
     });
+    // tiquezinho: usar sem localização (o app não pede GPS a este entregador)
+    let semGps=null;
+    if(it.ent){ const e=it.ent, cb=h("input",{type:"checkbox"}); cb.checked=!!e.semLocalizacao;
+      cb.addEventListener("change",async()=>{ const v=cb.checked; cb.disabled=true;
+        try{ await comRetry(()=>S.db.doc("equipe/"+e.id).update({semLocalizacao:v})); e.semLocalizacao=v; await sincronizarVinculo(e,{semLocalizacao:v});
+          toast(e.nome+(v?": liberado sem localização (GPS desligado)":": volta a usar a localização")); }
+        catch(err){ cb.checked=!v; toast("Não foi possível alterar ("+(err&&err.code||"erro")+")."); }
+        cb.disabled=false; });
+      semGps=h("label",{title:"Marque para este entregador usar o app sem localização (sem GPS)",style:"display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap"},cb,"📍 Sem GPS"); }
     return h("div",{class:"ctl-item"},
       h("div",{style:"flex:1;min-width:120px"},h("div",{class:"tp",text:it.tipo}),h("div",{class:"nm",text:it.nome})),
       it.uid?chip(on?"on":"",on?"On-line":"Off-line"):chip("","Sem acesso ao app"),
-      st, b);
+      st, semGps, b);
   });
 }
 let caixaControle=null;
