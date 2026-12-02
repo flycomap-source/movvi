@@ -1350,7 +1350,7 @@ function linhasControle(){
     });
     // tiquezinho: usar sem localização (o app não pede GPS a este entregador)
     let semGps=null;
-    if(it.ent){ const e=it.ent, cb=h("input",{type:"checkbox"}); cb.checked=!!e.semLocalizacao;
+    if(it.ent && central() && !S.limitada){ const e=it.ent, cb=h("input",{type:"checkbox"}); cb.checked=!!e.semLocalizacao;
       cb.addEventListener("change",async()=>{ const v=cb.checked; cb.disabled=true;
         try{ await comRetry(()=>S.db.doc("equipe/"+e.id).update({semLocalizacao:v})); e.semLocalizacao=v; await sincronizarVinculo(e,{semLocalizacao:v});
           toast(e.nome+(v?": liberado sem localização (GPS desligado)":": volta a usar a localização")); }
