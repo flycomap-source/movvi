@@ -8411,7 +8411,7 @@ const CAPACETE=(cor="#fff",viseira="#0b3d91",t=16)=>'<svg viewBox="0 0 24 24" wi
   +'<path d="M2.6 17.3h9.2" stroke="'+viseira+'" stroke-width="1.2" opacity=".45"/></svg>';
 const distM=(a,b)=>{ const R=6371000,r=x=>x*Math.PI/180, dLa=r(b.lat-a.lat), dLo=r(b.lng-a.lng);
   const h1=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h1)); };
-function gpsDeveLigar(){ return S.modo==="entregador" && !!S.uid && !!S.db && S.disponivel!==false && document.visibilityState==="visible" && "geolocation" in navigator; }
+function gpsDeveLigar(){ return S.modo==="entregador" && !S.euSemLocal && !!S.uid && !!S.db && S.disponivel!==false && document.visibilityState==="visible" && "geolocation" in navigator; }
 function gpsAtualizar(){
   if(gpsDeveLigar()){ gps.offEnviado=false; if(gps.watch===null) gpsLigar(); }
   else {
@@ -8777,6 +8777,7 @@ async function localDoCliente(p){
 function minhaPosicao(){
   if(gps.ult && Date.now()-gps.ultEnvio<120000) return Promise.resolve({...gps.ult});
   return new Promise(ok=>{ if(!("geolocation" in navigator)) return ok(null);
+    if(S.euSemLocal) return ok(null);
     navigator.geolocation.getCurrentPosition(pos=>ok({lat:pos.coords.latitude,lng:pos.coords.longitude,prec:Math.round(pos.coords.accuracy||0)}),()=>ok(null),{enableHighAccuracy:true,timeout:8000,maximumAge:60000}); });
 }
 /* rota de carro (OSRM, mapa livre) entre dois pontos: linha, distância, tempo e as manobras */
@@ -9824,7 +9825,7 @@ async function aprovar(sol, alvoId, taxaNova){
 async function sincronizarVinculo(m, mud){
   if(!m.uid) return;
   const n={...m,...mud};
-  await comRetry(()=>S.db.doc("vinculos/"+m.uid).set({equipeId:m.id,nome:n.nome,taxa:num(n.taxa),ativo:n.ativo!==false,semAdicional:!!n.semAdicional,acessoCentral:!!n.acessoCentral,grupo:grupoDe(n),fechamento:n.fechamento==="mensal"?"mensal":"semanal"}));
+  await comRetry(()=>S.db.doc("vinculos/"+m.uid).set({equipeId:m.id,nome:n.nome,taxa:num(n.taxa),ativo:n.ativo!==false,semAdicional:!!n.semAdicional,acessoCentral:!!n.acessoCentral,semLocalizacao:!!n.semLocalizacao,grupo:grupoDe(n),fechamento:n.fechamento==="mensal"?"mensal":"semanal"}));
 }
 /* ---------- CADASTROS: clientes · entregadores · comércios ---------- */
 /* número de ordem de cadastro (000001, 000002…), pela data em que foi cadastrado */
@@ -10253,6 +10254,7 @@ function editarEntregador(e){
   fG.value=grupoDe(e);
   const fSA=h("input",{type:"checkbox",id:"eeSA"}); fSA.checked=!!e.semAdicional;
   const fAC=h("input",{type:"checkbox",id:"eeAC"}); fAC.checked=!!e.acessoCentral;
+  const fSL=h("input",{type:"checkbox",id:"eeSL"}); fSL.checked=!!e.semLocalizacao;
   const fF=h("select",{class:"inp",id:"eeF"},h("option",{value:"semanal",text:"Fechamento semanal (fecha todo domingo)"}),h("option",{value:"mensal",text:"Fechamento mensal (fecha no último dia do mês)"}));
   fF.value=e.fechamento==="mensal"?"mensal":"semanal";
   const fP=h("input",{class:"inp",id:"eeP",value:e.pix||"",placeholder:"CPF, telefone, e-mail ou chave aleatória",autocomplete:"off"});
@@ -10270,6 +10272,7 @@ function editarEntregador(e){
     h("div",{class:"campo"},h("label",{for:"eeF",text:"Fatura"}),fF),
     h("label",{class:"manter",style:"justify-content:flex-start"},fSA," Faz parte da central (não recebe adicionais nem bônus)"),
     h("label",{class:"manter",style:"justify-content:flex-start"},fAC," Pode abrir a central só para ver e editar pedidos (continua entregador, recebe normal)"),
+    h("label",{class:"manter",style:"justify-content:flex-start"},fSL," Usar sem localização (o app não pede GPS a este entregador)"),
     h("div",{class:"campo"},h("label",{for:"eeP",text:"Chave Pix (para pagamento)"}),fP),
     h("div",{class:"campo"},h("label",{for:"eeTel",text:"Telefone / WhatsApp"}),fTel),
     msg,ok];
@@ -10291,14 +10294,14 @@ function editarEntregador(e){
   const fechar=abrirSheet(novo?"Cadastrar entregador":"Editar "+e.nome,corpo);
   ok.addEventListener("click",async()=>{
     const primeiroNome=fN.value.trim().replace(/\s+/g," "), sobrenome=fSob.value.trim().replace(/\s+/g," "), nome=(primeiroNome+" "+sobrenome).trim();
-    const taxa=num(fT.value), grupo=fG.value||"movvi", semAdicional=fSA.checked, acessoCentral=fAC.checked, pix=fP.value.trim(), telefone=fTel.value.trim(), fechamento=fF.value==="mensal"?"mensal":"semanal"; msg.hidden=true;
+    const taxa=num(fT.value), grupo=fG.value||"movvi", semAdicional=fSA.checked, acessoCentral=fAC.checked, semLocalizacao=fSL.checked, pix=fP.value.trim(), telefone=fTel.value.trim(), fechamento=fF.value==="mensal"?"mensal":"semanal"; msg.hidden=true;
     if(!primeiroNome){ msg.hidden=false; msg.textContent="Informe o nome."; fN.focus(); return; }
     if(!sobrenome){ msg.hidden=false; msg.textContent="Informe o sobrenome."; fSob.focus(); return; }
     ok.disabled=true;
     try{
-      const d={nome,primeiroNome,sobrenome,taxa,grupo,semAdicional,acessoCentral,pix,telefone,fechamento};
+      const d={nome,primeiroNome,sobrenome,taxa,grupo,semAdicional,acessoCentral,semLocalizacao,pix,telefone,fechamento};
       if(novo) await comRetry(()=>S.db.collection("equipe").add({...d,ativo:true,criadoEm:new Date().toISOString()}));
-      else { await comRetry(()=>S.db.doc("equipe/"+e.id).update(d)); await sincronizarVinculo(e,{nome,taxa,grupo,semAdicional,acessoCentral,fechamento}); }
+      else { await comRetry(()=>S.db.doc("equipe/"+e.id).update(d)); await sincronizarVinculo(e,{nome,taxa,grupo,semAdicional,acessoCentral,semLocalizacao,fechamento}); }
       fechar(); toast(novo?"Entregador cadastrado":"Entregador atualizado");
     }catch(err){ ok.disabled=false; msg.hidden=false; msg.textContent="Não foi possível salvar ("+(err&&err.code||"erro")+")."; }
   });
@@ -10427,7 +10430,7 @@ $("#acDe").value=periodo("mes")[0]; $("#acAte").value=hoje();
       const antes=S.modo;
       if(v && v.ativo!==false && v.tipo==="comercio"){ S.modo="comercio"; S.euNome=v.nome||"Comércio"; S.euEndereco=v.endereco||""; S.euTaxa=num(v.taxa??TAXA_PADRAO); S.euCategoria=v.categoria||"farmacia";
         if(!S.subEquipeCom) S.subEquipeCom=db.collection("equipe").onSnapshot(snap=>{ S.equipe=snap.docs.map(d=>({id:d.id,...d.data()})).filter(e=>e.nome).sort(porNome); assinarDia(); },()=>{}); }
-      else if(v && v.ativo!==false){ S.modo="entregador"; S.eu=v.equipeId; S.euNome=v.nome||"Entregador"; S.euTaxa=num(v.taxa); S.euSemAdicional=!!v.semAdicional; S.euAcessoCentral=!!v.acessoCentral; if(!v.acessoCentral) try{ sessionStorage.removeItem("movvi.centralPedidos"); }catch(e){} S.euFechamento=v.fechamento==="mensal"?"mensal":"semanal"; S.euGrupo=v.grupo==="outros"?"outros":"movvi"; }
+      else if(v && v.ativo!==false){ S.modo="entregador"; S.eu=v.equipeId; S.euNome=v.nome||"Entregador"; S.euTaxa=num(v.taxa); S.euSemAdicional=!!v.semAdicional; S.euSemLocal=!!v.semLocalizacao; S.euAcessoCentral=!!v.acessoCentral; if(!v.acessoCentral) try{ sessionStorage.removeItem("movvi.centralPedidos"); }catch(e){} S.euFechamento=v.fechamento==="mensal"?"mensal":"semanal"; S.euGrupo=v.grupo==="outros"?"outros":"movvi"; }
       else if(v){ S.modo="desativado"; }
       else { S.modo="semacesso"; }
       if(antes!==S.modo){ aplicarModo(); assinarOfertas(); if(S.modo==="entregador"||S.modo==="comercio") exigirSenha(S.modo).then(()=>{ setTimeout(saudacaoDoDia,600); setTimeout(novidadesDoApp,3600); setTimeout(retomarFinalizacao,2500); }); } else renderQuem();
