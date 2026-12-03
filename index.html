@@ -2396,7 +2396,7 @@ function renderPedidosAgora(){
     return;
   }
   if(S.filtro!=="todos"){ const l=ps.filter(p=>p.entregadorId===S.filtro && p.status==="pendente"); if(l.length>=2) box.append(botaoOrdemEntregas(S.filtro,l)); }
-  { // central: quadradinho laranja 🧭 → entregas de todos os entregadores
+  if(central()){ // central: quadradinho laranja 🧭 → entregas de todos os entregadores (o comércio não vê)
     const por=entregasAbertasPorEntregador(), nEnt=Object.keys(por).filter(k=>k&&(por[k]||[]).length).length, nPed=Object.values(por).reduce((a,l)=>a+(l||[]).length,0);
     if(nPed){ const bt=h("button",{type:"button",title:"Entregas com os entregadores","aria-label":"Entregas com os entregadores",onclick:()=>abrirRotaCentral(),
         style:"width:42px;height:38px;flex:none;border:0;border-radius:8px;background:var(--laranja);color:#fff;font-size:20px;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.15)"},"🧭");
