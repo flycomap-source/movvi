@@ -316,7 +316,7 @@ body.tela-larga #v-entregas .grupo-corpo:has(> .linha-ped){gap:0;border:1px soli
 .linha-ped .c{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .linha-ped .forte{font-weight:700}
 .linha-ped .r{text-align:right}
-.linha-ped.dyn > .r{padding-right:14px}
+.linha-ped.dyn > .r{text-align:left;align-items:flex-start!important;justify-content:flex-start!important;padding-right:14px}   /* valores alinhados à esquerda, como as outras colunas */
 .linha-ped .din{color:var(--ok);font-weight:700}
 .linha-ped.fim{color:var(--muted)}
 .linha-ped .badge-l{border:0;border-radius:6px;padding:5px 9px;color:#fff;font-weight:800;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3142,7 +3142,7 @@ function cabecalhoLinhas(){
   const cols=estiloColunas();
   return h("div",{class:"linha-ped cab dyn"+(comercio()?" com":"")},...cols.map(k=>k==="acoes"
     ? h("span",{class:"c",style:"display:flex;justify-content:flex-end"},h("button",{type:"button",class:"mini-bt",title:"Escolher as colunas da lista",style:"text-transform:none;letter-spacing:0",onclick:e=>{ e.stopPropagation(); abrirColunas(); }},"⚙ Colunas"))
-    : h("span",{class:["valor","taxa","taxaEnt"].includes(k)?"r":"",text:COLUNAS.find(c=>c.k===k).t})));   // títulos de valores à direita, alinhados com os números
+    : h("span",{text:COLUNAS.find(c=>c.k===k).t})));
 }
 function cartaoPedidoBase(p){
   const entregue=p.status==="entregue";
