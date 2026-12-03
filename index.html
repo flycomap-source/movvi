@@ -4895,7 +4895,7 @@ function abrirRota(op){
   const fTaxa=h("input",{class:"inp num",id:"rTaxa",inputmode:"decimal",value:fmtInput(num(ls.get("movvi.taxaPadrao")||TAXA_PADRAO))});
   let taxaMexida=false; fTaxa.addEventListener("input",()=>{ taxaMexida=true; });
   fEmp.addEventListener("change",()=>{ const e=S.empresas.find(x=>x.id===slug(fEmp.value)); if(e&&e.endereco&&!fCol.value.trim()) fCol.value=e.endereco; const t=taxaComercioPorNome(fEmp.value); if(t!==null&&!taxaMexida) fTaxa.value=fmtInput(t); });
-  const fData=h("input",{class:"inp",type:"date",id:"rData",value:S.dia});
+  const fData=h("input",{class:"inp",type:"date",id:"rData",value:hoje()});
   const fEnt=h("select",{class:"inp",id:"rEnt"},h("option",{value:"",text:"Enviar para todos (quem aceitar primeiro)"}),h("option",{value:"__movvi",text:"Enviar só para o grupo Movvi+"}),...ativos().map(e=>h("option",{value:e.id,text:rotEnt(e)+(e.uid?"":" (sem acesso ao app)")})));
   const caixaParadas=h("div",{style:"display:flex;flex-direction:column;gap:8px"});
   const paradas=[];
@@ -5986,7 +5986,7 @@ function abrirPedido(p,arquivoComanda,pre){
   let outrosServ = (p.servicoTipo && p.servicoTipo!=="entrega") || p.tipoServico==="transferencia";   // "assinar nota" sozinho é entrega
   const subServ = "outros";
   const fNum=h("input",{class:"inp num",id:"pNum",readonly:true,tabindex:"-1",style:"background:var(--bg);color:var(--muted)",value:novo?"Automático":(p.numero?"#"+p.numero:"—")});
-  const fData=h("input",{class:"inp",type:"date",id:"pData",value:p.data||S.dia});
+  const fData=h("input",{class:"inp",type:"date",id:"pData",value:p.data||hoje()});   // entrega nova: sempre hoje (antes pegava o dia que estava aberto na tela, ex.: "Ontem")
   const fPedCom=h("input",{class:"inp num",id:"pPedCom",inputmode:"numeric",placeholder:"Opcional",value:p.pedidoComercio||""});
   const campoPedCom=h("div",{class:"campo",hidden:true},h("label",{for:"pPedCom",text:"Nº da comanda do comércio"}),fPedCom);
   let codLido="", atendLido=p.atendente||"";
