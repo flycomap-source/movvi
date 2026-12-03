@@ -8671,9 +8671,10 @@ function abrirMapaEntregadores(){
   const clis={}, cliLoc={};
   // bonequinho padrão (todos iguais, camisa vermelha)
   const SVG_BONECO='<svg width="26" height="24" viewBox="0 0 26 24" xmlns="http://www.w3.org/2000/svg"><circle cx="13" cy="6.5" r="5" fill="#F2C29B" stroke="#7a4a2a" stroke-width="1"/><path d="M4 22.5v-8c0-2.2 1.8-4 4-4h10c2.2 0 4 1.8 4 4v8z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1"/></svg>';
-  const iconeCli=p=>window.L.divIcon({className:"",iconSize:null,html:'<div style="transform:translate(-50%,-100%);filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))'+(FECHADOS.includes(p.status)?' grayscale(.7)':'')+';line-height:0;opacity:'+(FECHADOS.includes(p.status)?'.75':'1')+'">'+SVG_BONECO+'</div>'});
-  const popCli=p=>{ const div=h("div",{style:"display:flex;flex-direction:column;gap:4px;min-width:180px;font:13px system-ui"},
+  const iconeCli=(p,loc)=>window.L.divIcon({className:"",iconSize:null,html:'<div style="transform:translate(-50%,-100%);position:relative;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))'+(FECHADOS.includes(p.status)?' grayscale(.7)':'')+';line-height:0;opacity:'+(FECHADOS.includes(p.status)?'.75':'1')+'">'+SVG_BONECO+(loc&&loc.semPonto?'<span style="position:absolute;top:-8px;right:-10px;background:#E67E22;color:#fff;font:900 11px system-ui;line-height:16px;width:16px;height:16px;border-radius:50%;text-align:center;border:1.5px solid #fff">?</span>':'')+'</div>'});
+  const popCli=(p,loc)=>{ const div=h("div",{style:"display:flex;flex-direction:column;gap:4px;min-width:180px;font:13px system-ui"},
       h("b",{style:"font-size:14px",text:p.cliente||"Cliente"}),
+      loc&&loc.semPonto?h("span",{style:"color:#b45309;font-weight:700",text:"⚠️ Endereço não achado no mapa. Bonequinho no "+(String(loc.fonte).startsWith("bairro")?"bairro":"centro")+": toque em “Mudar posição” e marque a casa."}):null,
       h("span",{text:endComBairro(p)}),
       p.telefone?h("span",{class:"num",text:p.telefone}):null,
       h("span",{style:"color:#555",text:(p.numero?"#"+p.numero+" · ":"")+(p.coletaEmpresa||"")+" · "+situacaoPed(p)}),
@@ -8722,11 +8723,15 @@ function abrirMapaEntregadores(){
     const abertos=(S.pedidosDia||[]).filter(p=>p.endereco && !ehTransf(p) && p.status!=="cancelado" && (verTodosHoje || (!FECHADOS.includes(p.status) && !p.acertado))), vivos=new Set();
     abertos.forEach(p=>{
       const loc=cliLoc[p.id];
-      if(loc===undefined){ cliLoc[p.id]=null; localDoCliente(p).then(l=>{ cliLoc[p.id]=l||false; desenharClientes(); }); return; }
+      if(loc===undefined){ cliLoc[p.id]=null; localDoCliente(p).then(async l=>{
+          // endereço não achado no mapa: põe o bonequinho no bairro (ou no centro) marcado como aproximado, para dar para arrastar
+          if(!l){ let g=null; if(p.bairro){ try{ g=await geocodificar({chave:"bai-"+slug(p.bairro),endereco:p.bairro,nome:p.bairro}); }catch(e){} }
+            const ok=g&&g.lat&&pertoDeUnai(g); l={lat:ok?g.lat:UNAI.lat,lng:ok?g.lng:UNAI.lng,fonte:ok?"bairro (endereço não achado)":"centro (endereço não achado)",semPonto:true}; }
+          cliLoc[p.id]=l; desenharClientes(); }); return; }
       if(!loc) return;
       vivos.add(p.id);
-      if(clis[p.id]){ if(!(editandoPos&&editandoPos.id===p.id)){ clis[p.id].setLatLng([loc.lat,loc.lng]).setIcon(iconeCli(p)); } clis[p.id].setPopupContent(popCli(p)); }
-      else clis[p.id]=window.L.marker([loc.lat,loc.lng],{icon:iconeCli(p),zIndexOffset:200}).addTo(mapa).bindPopup(popCli(p)); });
+      if(clis[p.id]){ if(!(editandoPos&&editandoPos.id===p.id)){ clis[p.id].setLatLng([loc.lat,loc.lng]).setIcon(iconeCli(p,loc)); } clis[p.id].setPopupContent(popCli(p,loc)); }
+      else clis[p.id]=window.L.marker([loc.lat,loc.lng],{icon:iconeCli(p,loc),zIndexOffset:200}).addTo(mapa).bindPopup(popCli(p,loc)); });
     Object.keys(clis).forEach(k=>{ if(!vivos.has(k)){ mapa.removeLayer(clis[k]); delete clis[k]; } });
     const nCli=Object.keys(clis).length; resumoCli.textContent=nCli?"🧍 "+nCli+(nCli===1?" cliente":" clientes")+" no mapa"+(verTodosHoje?" (todos de hoje)":""):"";
   };
