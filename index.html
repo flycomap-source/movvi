@@ -3087,7 +3087,7 @@ function abrirColunas(){
 function linhaPedido(p,opt){
   const entregue=p.status==="entregue", st=statusCard(p);
   const cel=(txt,cls,title)=>h("span",{class:"c "+(cls||""),title:title||txt||"",text:txt||"—"});
-  const pag=(p.pagamento==="pix"?"Pago":PAG[p.pagamento]||"—")+(valorACobrar(p)&&p.pagamento!=="pix"?" "+fmt(valorACobrar(p)):"");
+  const pag=p.pagamento==="pix"?"Pago":PAG[p.pagamento]||"—";   // só a forma; o valor fica na coluna Valor
   const acoes=h("span",{class:"c acoes-l"});
   const cols=estiloColunas();
   const C={};   // cada coluna é montada só se estiver escolhida
@@ -3325,7 +3325,7 @@ function cartaoSolicitacaoLoja(p){
   if(central() && telaLarga()){
     const cel=(txt,cls)=>h("span",{class:"c "+(cls||""),title:txt||"",text:txt||"—"});
     const rota=p.tipo==="rota", par=rota?(p.paradas||[]):[];
-    const pag=rota?"":(PAG[p.pagamento]||"—")+(valorACobrar(p)?" "+fmt(valorACobrar(p)):"");
+    const pag=rota?"":(p.pagamento==="pix"?"Pago":PAG[p.pagamento]||"—");
     const det=[espera!==null?"há "+fmtMin(espera):"", rota?"Rota · "+par.length+" entregas":"", p.tipoServico==="transferencia"?"🔁 Transf.":"",
       num(p.bonusPct)>0?"🎁 +"+num(p.bonusPct)+"% bônus":"", num(p.adicionais)>0?"+"+num(p.adicionais)+" adic.":"", p.obs?"📝 "+p.obs:""].filter(Boolean).join(" · ");
     sel.style.cssText="padding:2px 6px;font-size:12px;height:auto;min-height:0;width:100%";
