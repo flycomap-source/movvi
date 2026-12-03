@@ -3098,7 +3098,7 @@ function linhaPedido(p,opt){
   let linhaAdic=null;
   if(comercio()){
     if(entregue && p.fotoId) acoes.append(h("button",{class:"mini-bt",type:"button",onclick:e=>{ e.stopPropagation(); verFoto(p); }},"📷 Foto"));
-    if(p.obsFinalizacao) acoes.append(btObsEnt(p));
+    if(p.obsFinalizacao && !cols.includes("obs")) acoes.append(btObsEnt(p));   // com a coluna Observação visível, o botão fica nela
     const dest=destinoRecado(p);
     if(dest) acoes.append(h("button",{class:"mini-bt",type:"button",title:"Mandar recado para o entregador",onclick:e=>{ e.stopPropagation(); abrirRecado(p,dest); }},"📣 Recado"));
     faz("sit",()=>h("span",{class:"c"},h("span",{class:"badge-l",style:"background:"+st.c+";display:inline-block",text:st.t})));
@@ -3112,7 +3112,7 @@ function linhaPedido(p,opt){
     if(!p.acertado && !entregue && !pedidoMorto(p)) acoes.append(h("button",{class:"mini-bt",type:"button",onclick:e=>{ e.stopPropagation(); abrirPedido(p); }},"Editar"));
     if(entregue && p.fotoId) acoes.append(h("button",{class:"mini-bt",type:"button",onclick:e=>{ e.stopPropagation(); verFoto(p); }},"📷 Foto"));
     if(podeRetornoPago(p)) acoes.append(btRetornoPago(p));
-    if(p.obsFinalizacao) acoes.append(btObsEnt(p));
+    if(p.obsFinalizacao && !cols.includes("obs")) acoes.append(btObsEnt(p));   // com a coluna Observação visível, o botão fica nela
     linhaAdic=blocoAdicConfirmar(p,true);
     faz("sit",()=>h("span",{class:"c"},h("button",{type:"button",class:"badge-l",style:"background:"+st.c,onclick:e=>{ e.stopPropagation(); abrirStatus(p); }},st.t+" ▾")));
     faz("coleta",()=>h("span",{class:"c",title:p.coletaEmpresa||p.coletaEndereco||""},h("b",{text:p.coletaEmpresa||p.coletaEndereco||"—"}),(p.numero&&!cols.includes("pedido"))?h("span",{class:"sub num",text:"#"+p.numero}):null));
@@ -3134,7 +3134,8 @@ function linhaPedido(p,opt){
   faz("bairro",()=>cel(bairroDoPedido(p)||""));
   faz("cliente",()=>cel(p.cliente||""));
   faz("tel",()=>cel(p.telefone?telComDDD(p.telefone):"","num"));
-  faz("obs",()=>cel(p.obs||""));
+  // observação: a do pedido e, se houver, o botão amarelo com a observação do entregador
+  faz("obs",()=>p.obsFinalizacao ? h("span",{class:"c",style:"display:flex;align-items:center;gap:6px",title:p.obs||""},btObsEnt(p),p.obs?h("span",{style:"overflow:hidden;text-overflow:ellipsis",text:p.obs}):null) : cel(p.obs||""));
   faz("atend",()=>cel(p.atendente||""));
   C.acoes=acoes;
   const linhaEl=h("div",{class:"linha-ped dyn"+(comercio()?" com":"")+(entregue?" fim":"")},...cols.map(k=>C[k]||cel("")));
