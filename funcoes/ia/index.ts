@@ -23,6 +23,12 @@ Deno.serve(async (req) => {
       headers: { Authorization: req.headers.get("Authorization") ?? "", apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "" },
     });
     if (!u.ok) return resp({ erro: "sem_login" }, 401);
+    // só quem a central já liberou (vínculo ativo) ou a própria central: conta nova pendente não gasta o crédito da IA
+    const ap = await fetch(Deno.env.get("SUPABASE_URL") + "/rest/v1/rpc/doc_aprovado", {
+      method: "POST", body: "{}",
+      headers: { Authorization: req.headers.get("Authorization") ?? "", apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "", "content-type": "application/json" },
+    });
+    if (!ap.ok || (await ap.json()) !== true) return resp({ erro: "sem_acesso", detalhe: "Conta ainda não liberada pela central." }, 403);
     const chave = Deno.env.get("ANTHROPIC_API_KEY");
     if (!chave) return resp({ erro: "sem_chave" });
 
