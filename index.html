@@ -305,7 +305,7 @@ body.nav-flut .abas-in .fab{position:static;width:54px;height:54px;box-shadow:no
 /* central no computador: pedidos em linhas */
 body.tela-larga main,body.tela-larga .top-in{max-width:1600px}
 body.tela-larga #v-entregas .grupo-corpo:not(:has(> .linha-ped)){display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
-body.tela-larga #v-entregas .grupo-corpo:has(> .linha-ped){gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);padding:0;margin-bottom:14px}
+body.tela-larga #v-entregas .grupo-corpo:has(> .linha-ped){gap:0;border:1px solid var(--line);border-radius:12px;overflow-x:auto;overflow-y:hidden;background:var(--card);padding:0;margin-bottom:14px}
 .linha-ped{display:grid;grid-template-columns:130px 62px minmax(110px,1fr) minmax(170px,2fr) minmax(120px,1fr) minmax(130px,170px) 78px 140px;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-size:15px;background:var(--card);cursor:pointer}
 .linha-ped.com{grid-template-columns:160px 62px 76px minmax(180px,2fr) minmax(130px,1fr) minmax(140px,180px) 160px}
 .linha-ped .sub{display:block;font-size:12.5px;color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3068,7 +3068,9 @@ function colunasEscolhidas(){
 function estiloColunas(){
   const cols=colunasEscolhidas(), w=cols.map(k=>COLUNAS.find(c=>c.k===k).w).join(" ");
   let st=document.getElementById("estiloColunas"); if(!st){ st=document.createElement("style"); st.id="estiloColunas"; document.head.append(st); }
-  const css="body .linha-ped.dyn,body .linha-ped.dyn.com{grid-template-columns:"+w+"}"; if(st.textContent!==css) st.textContent=css;
+  // largura mínima da tabela = soma do mínimo de cada coluna: se a tela for menor, a lista rola para o lado em vez de cortar
+  const minimo=cols.reduce((a,k)=>{ const m=String(COLUNAS.find(c=>c.k===k).w).match(/(\d+)px/); return a+(m?Number(m[1]):80); },0)+12*(cols.length-1)+28;
+  const css="body .linha-ped.dyn,body .linha-ped.dyn.com{grid-template-columns:"+w+";min-width:"+minimo+"px}"; if(st.textContent!==css) st.textContent=css;
   return cols;
 }
 function abrirColunas(){
