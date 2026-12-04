@@ -6027,13 +6027,20 @@ function abrirPedido(p,arquivoComanda,pre){
   // bônus para o entregador (central): entregador (75% da taxa) | bônus % | total
   const fBonus=h("input",{class:"inp num",id:"pBonus",type:"number",min:"0",max:"200",step:"5",inputmode:"numeric",placeholder:"0",style:"max-width:90px",value:num(p.bonusPct)?String(num(p.bonusPct)):(!p.id&&campanhaAtiva()?String(num(campanhaAtiva().pct)):"")});
   const vBase=h("b",{class:"num"}), vTot=h("b",{class:"num",style:"color:var(--ok);font-size:17px"});
-  const atuBonus=()=>{ const base=Math.round(Math.max(TAXA_MINIMA,num(fTaxa.value)*PCT_ENTREGADOR)*100)/100, b=Math.max(0,num(fBonus.value));
-    vBase.textContent=fmt(base); vTot.textContent=fmt(Math.round(base*(1+b/100)*100)/100); };
-  fBonus.addEventListener("input",atuBonus); fTaxa.addEventListener("input",atuBonus);
+  // quanto vai para o entregador, já com adicionais e bônus, antes de lançar (mesma conta da tela do entregador)
+  const vResumo=h("div",{class:"num",style:"font-size:14px;font-weight:800;color:var(--ok);background:rgba(23,132,90,.08);border-radius:10px;padding:8px 12px;line-height:1.4"});
+  const atuBonus=()=>{ let ent=p.entregadorId||""; try{ if(fEnt.value && !fEnt.value.startsWith("__")) ent=fEnt.value; }catch(e){}
+    const q={...p,taxaCobrada:num(fTaxa.value),bonusPct:Math.max(0,num(fBonus.value)),adicionais:Math.max(0,Math.round(num(fAdic.value))),entregadorId:ent,valorEntrega:0};
+    const g=partesGanhoCalc(q);
+    vBase.textContent=fmt(g.base); vTot.textContent=fmt(Math.round((g.base+g.bonus)*100)/100);
+    vResumo.textContent="💰 Vai para o entregador: "+fmt(g.total)+"  ("+["taxa "+fmt(g.base),g.adic>0?"adicionais "+fmt(g.adic):"",g.bonus>0?"bônus "+fmt(g.bonus):""].filter(Boolean).join(" + ")+")"+(ent?"":" · taxa padrão, sem entregador escolhido"); };
+  fBonus.addEventListener("input",atuBonus); fTaxa.addEventListener("input",atuBonus); fAdic.addEventListener("input",atuBonus); fAdic.addEventListener("change",atuBonus);
+  setTimeout(()=>{ try{ fEnt.addEventListener("change",atuBonus); }catch(e){} },0);
   const fRecBonus=h("input",{class:"inp",id:"pRecBonus",maxlength:"120",autocomplete:"off",placeholder:"Ex.: bônus de R$3 para levar essa entrega sozinha",value:p.recadoBonus||""});
   const linhaBonus=h("div",{class:"campo"},h("label",{for:"pBonus",text:"Valor do entregador · bônus (opcional)"}),
     h("div",{style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},
-      h("span",{class:"muted",text:"Entregador"}),vBase,h("span",{class:"muted",text:"+ bônus"}),fBonus,h("span",{text:"%"}),h("span",{class:"muted",text:"= total"}),vTot));
+      h("span",{class:"muted",text:"Entregador"}),vBase,h("span",{class:"muted",text:"+ bônus"}),fBonus,h("span",{text:"%"}),h("span",{class:"muted",text:"="}),vTot),
+    vResumo);
   setTimeout(atuBonus,0);
   // comércio de delivery: na frente do bairro aparece a taxa cheia que o comércio paga (tabela de bairros)
   const taxaBairroTxt=h("b",{class:"num",style:"white-space:nowrap;color:var(--royal);font-size:16px"});   // taxa que o comércio paga por esse bairro
@@ -6330,7 +6337,7 @@ function abrirPedido(p,arquivoComanda,pre){
         h("button",{class:"btn",type:"button",style:"flex:1",onclick:()=>{ adicOk=true; adicEscolhido=b; aplicaAdic(b); mostrarResumo(emprestadoAtual); }},"Confirmar"),
         h("button",{class:"btn sec",type:"button",style:"flex:1",onclick:()=>{ adicOk=false; aplicaAdic(null); mostrarResumo(emprestadoAtual); }},"Não tem")));
   }
-  function aplicaAdic(b){ if(central()&&fAdic) fAdic.value=String(b?Math.round(num(b.qtd)):0); }
+  function aplicaAdic(b){ if(central()&&fAdic){ fAdic.value=String(b?Math.round(num(b.qtd)):0); fAdic.dispatchEvent(new Event("input")); } }
   function mostrarResumo(emprestado){
     const lin=(k,v,forte)=>v?h("div",{style:"display:flex;gap:8px;font-size:14px"},h("span",{class:"muted",style:"flex:none;width:76px",text:k}),h(forte?"b":"span",{style:"min-width:0;overflow-wrap:anywhere",text:v})):null;
     const ok=h("button",{class:"btn full",type:"button",style:"margin-top:4px"},"OK, lançar");
