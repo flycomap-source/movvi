@@ -105,7 +105,7 @@
     const linhas = []; const passo = 1000; let ini = 0;
     while (true) {
       const ate = limite ? Math.min(limite, ini + passo) - 1 : ini + passo - 1;
-      let q = sb.from("docs").select("path,data").eq("col", col);
+      let q = sb.from("docs").select("path,data,updated_at").eq("col", col);
       q = aplicarFiltros(q, filtros, ordem, limite).range(ini, ate);
       const { data, error } = await q;
       if (error) throw erro(error);
@@ -132,6 +132,12 @@
       onSnapshot: (cb, cbErro) => {
         let anterior = new Map(); let vivo = true; let timer = 0; let rodando = false; let denovo = false;
         let estado = null; // path -> linha {path,data}: espelho local da consulta
+        // economia de internet: depois da 1ª carga, ao voltar ao app / após gravar, busca só o que mudou
+        // desde a última vez (updated_at). Carga completa só na 1ª vez, em consultas com limite ou a cada 10 min.
+        let ultima = 0, ultimaCompleta = 0, pedeCompleta = false;   // ultima = maior updated_at visto (ms)
+        const DEZ_MIN = 10 * 60 * 1000;
+        const ms = (t) => { if (!t) return 0; const x = Date.parse(String(t).replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")); return isNaN(x) ? 0 : x; };
+        const marcaUltima = (linhas) => { linhas.forEach((l) => { const x = ms(l && l.updated_at); if (x > ultima) ultima = x; }); };
         const publicar = (linhas, primeira) => {
           const atual = new Map(linhas.map((l) => [l.path, JSON.stringify(l.data)]));
           const docs = linhas.map((l) => DocSnap(l.path, l));
@@ -149,16 +155,30 @@
           if (!vivo) return;
           if (rodando) { denovo = true; return; }
           rodando = true;
+          const completa = pedeCompleta; pedeCompleta = false;
           try {
+            if (!completa && estado && !limite && ultima && Date.now() - ultimaCompleta < DEZ_MIN) {
+              const desde = new Date(ultima - 2000).toISOString();   // 2 s de folga
+              const { data, error } = await sb.from("docs").select("path,data,updated_at").eq("col", col).gte("updated_at", desde).range(0, 999);
+              if (error) throw error;
+              if (!vivo) return;
+              if (data.length < 1000) {
+                data.forEach((l) => { if (confere(l.data)) estado.set(l.path, l); else estado.delete(l.path); });
+                marcaUltima(data);
+                publicar(ordenar([...estado.values()]), false);
+                return;
+              }
+            }
             const linhas = await buscarColecao(col, filtros, ordem, limite);
             if (!vivo) return;
             estado = new Map(linhas.map((l) => [l.path, l]));
+            ultima = 0; marcaUltima(linhas); ultimaCompleta = Date.now();
             const primeira = !rodar.ja; rodar.ja = true;
             publicar(linhas, primeira);
           } catch (e) { if (cbErro) cbErro(erro(e)); else console.warn("onSnapshot", col, e); }
-          finally { rodando = false; if (denovo) { denovo = false; agendar(); } }
+          finally { rodando = false; if (denovo) { denovo = false; agendar("delta"); } }
         };
-        const agendar = () => { clearTimeout(timer); timer = setTimeout(rodar, 250); };
+        const agendar = (modo) => { if (modo !== "delta") pedeCompleta = true; clearTimeout(timer); timer = setTimeout(rodar, 250); };
         // a linha mudada confere com os filtros desta consulta?
         const txt = (x) => (x === null || x === undefined ? null : typeof x === "object" ? JSON.stringify(x) : String(x));
         const confere = (data) => filtros.every(([f, op, v]) => {
@@ -180,9 +200,11 @@
           if (!vivo) return;
           // sem o dado da mudança (gravação local, volta do segundo plano, reconexão) ou consulta com limite: busca de novo
           const novoReg = p && p.new && p.new.path ? p.new : null, velho = p && p.old && p.old.path ? p.old : null;
-          if (!p || limite || !estado || rodando || (!novoReg && !velho) || (novoReg && novoReg.data === undefined)) { agendar(); return; }
+          if (limite || !estado) { agendar(); return; }
+          if (!p || rodando || (!novoReg && !velho) || (novoReg && novoReg.data === undefined)) { agendar("delta"); return; }
           const path = (novoReg || velho).path;
-          if (novoReg && confere(novoReg.data)) estado.set(path, { path, data: novoReg.data });
+          if (novoReg) marcaUltima([novoReg]);
+          if (novoReg && confere(novoReg.data)) estado.set(path, { path, data: novoReg.data, updated_at: novoReg.updated_at });
           else estado.delete(path);
           publicar(ordenar([...estado.values()]), false);
         };
