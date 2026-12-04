@@ -7541,8 +7541,9 @@ $("#fatSem").addEventListener("change",calcularFatura);
 function montarSemanasFat(){
   const sel=$("#fatSem"), mes=$("#fatMes").value; if(!mes) return;
   if(sel.dataset.mes===mes && sel.options.length) return;
-  const atual=sel.dataset.mes===mes?sel.value:"", t=hoje();
-  const ws=semanasDoMes(mes);
+  const t=hoje(), ws=semanasDoMes(mes);
+  const iAtual=ws.findIndex(([a,f])=>a<=t&&t<=f);
+  const atual=sel.dataset.mes===mes?sel.value:(iAtual>=0?String(iAtual):"");
   sel.replaceChildren(h("option",{value:"",text:"Todas as semanas do mês"}),...ws.map(([a,f],i)=>h("option",{value:String(i),text:"Semana "+(i+1)+" · "+diaCurto(a)+" a "+diaCurto(f)+(a<=t&&t<=f?" (atual)":"")})));
   sel.dataset.mes=mes; sel.value=atual;
 }
@@ -7570,12 +7571,14 @@ function intervalosFatura(mes){
   if(fatModo==="mes") return [[ini,fim,"Mês · "+new Date(y,m-1,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"})]];
   return semanasDoMes(mes).map(([a,f],i)=>[a,f,"Semana "+(i+1)+" · "+diaCurto(a)+" a "+diaCurto(f)]).filter((w,i)=>$("#fatSem").value===""||String(i)===$("#fatSem").value);
 }
+let fatSeq=0;   // só a última escolha (Dia/Semana/Mês/Período, entregador…) desenha a tela
 async function calcularFatura(){
+  const minha=++fatSeq;
   const out=$("#fatResultado"); out.replaceChildren();
   if(fatTipo==="dinheiro") return;
   const com=fatTipo==="comercio", quem=central()?$("#fatQuem").value:S.eu, mes=$("#fatMes").value;
   if(!S.db){ out.append(h("div",{class:"aviso",text:"Sem conexão com os dados."})); return; }
-  if(central()&&!quem&&mes){ calcularFaturaGeral(out,com,mes); return; }
+  if(central()&&!quem&&mes){ calcularFaturaGeral(out,com,mes,minha); return; }
   if(!quem||!mes){ out.append(h("p",{class:"muted",style:"margin:0",text:com?"Escolha o comércio.":"Escolha o entregador."})); return; }
   // entregador ou comércio com fechamento mensal: a fatura é o mês inteiro e fecha no último dia do mês
   const mensal=fechamentoFat(com?"comercio":"entregador",quem)==="mensal" && fatModo==="semana";
@@ -7586,7 +7589,8 @@ async function calcularFatura(){
   const de=semanas.reduce((x,w)=>w[0]<x?w[0]:x,semanas[0][0]), ate=semanas.reduce((x,w)=>w[1]>x?w[1]:x,semanas[0][1]);
   out.append(h("p",{class:"muted",text:"Calculando…"}));
   let ps;
-  try{ ps=await buscarPeriodo(de,ate,com?undefined:quem); }catch(e){ out.replaceChildren(h("div",{class:"aviso",text:"Não foi possível buscar os pedidos ("+(e&&e.code||"erro")+")."})); return; }
+  try{ ps=await buscarPeriodo(de,ate,com?undefined:quem); }catch(e){ if(minha===fatSeq) out.replaceChildren(h("div",{class:"aviso",text:"Não foi possível buscar os pedidos ("+(e&&e.code||"erro")+")."})); return; }
+  if(minha!==fatSeq) return;   // o usuário já trocou a escolha: esta resposta é velha
   ps=ps.filter(p=>p.status==="entregue" && (!com || slug(p.coletaEmpresa||"")===quem));
   const campo=com?"pagoComercioEm":"pagoEntregadorEm";
   const valorDe=itens=>com?valorFatCom(itens):valorFatEnt(itens);
@@ -7696,14 +7700,14 @@ async function calcularFatura(){
   if(!central()) out.append(h("p",{class:"muted",style:"margin:0;font-size:13px",text:"A central marca aqui quando paga cada semana."}));
 }
 /* fatura de todos de uma vez (central sem ninguém escolhido): totais em cima e a lista de cada um */
-async function calcularFaturaGeral(out,com,mes){
+async function calcularFaturaGeral(out,com,mes,minha){
   const cardsEl=$("#fatCards");
   const semanas=intervalosFatura(mes); if(!semanas.length) return;
   const porSemana=fatModo==="semana";
   const de=semanas.reduce((x,w)=>w[0]<x?w[0]:x,semanas[0][0]), ate=semanas.reduce((x,w)=>w[1]>x?w[1]:x,semanas[0][1]), t=hoje();
   out.replaceChildren(h("p",{class:"muted",text:"Calculando…"}));
-  let ps; try{ ps=await buscarPeriodo(de,ate); }catch(e){ out.replaceChildren(h("div",{class:"aviso",text:"Não foi possível buscar os pedidos ("+(e&&e.code||"erro")+")."})); return; }
-  if(fatTipo!==(com?"comercio":"entregador")||$("#fatQuem").value) return;
+  let ps; try{ ps=await buscarPeriodo(de,ate); }catch(e){ if(minha===fatSeq) out.replaceChildren(h("div",{class:"aviso",text:"Não foi possível buscar os pedidos ("+(e&&e.code||"erro")+")."})); return; }
+  if(minha!==fatSeq || fatTipo!==(com?"comercio":"entregador")||$("#fatQuem").value) return;
   ps=ps.filter(p=>p.status==="entregue");
   const campo=com?"pagoComercioEm":"pagoEntregadorEm";
   const valorDe=itens=>com?valorFatCom(itens):valorFatEnt(itens);
