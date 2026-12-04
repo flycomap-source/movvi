@@ -2776,7 +2776,8 @@ async function marcarEmRota(lista, rota){
 }
 function blocoRota(p){
   // coleta e entrega trocadas (busca na casa do cliente e leva para a loja): nomes e WhatsApp trocam de lugar na tela
-  if(p && p.coletaNoCliente) p={...p,coletaEmpresa:p.cliente||"Cliente",cliente:p.coletaEmpresa||"",_telColeta:p.telefone||"",telefone:telEmpresa(p.coletaEmpresa)||"",clienteCodigo:""};
+  if(p && p.coletaNoCliente) p={...p,coletaEmpresa:p.cliente||"Cliente",cliente:p.coletaEmpresa||"",_telColeta:p.telefone||"",telefone:telEmpresa(p.coletaEmpresa)||"",clienteCodigo:"",
+    ...(p.trocaV2?{coletaEndereco:p.endereco||"",endereco:p.coletaEndereco||"",coletaBairro:p.bairro||"",bairro:p.coletaBairro||""}:{})};
   const temColeta = p.coletaEmpresa || p.coletaEndereco;
   return h("div",{class:"coleta"},
     temColeta?h("div",{class:"rota de"},
@@ -6386,13 +6387,17 @@ function abrirPedido(p,arquivoComanda,pre){
     tituloDestino.textContent=coletaNoCliente?"Entrega · levar para "+loja:"Entrega";
     tituloColeta.style.color=tituloDestino.style.color=coletaNoCliente?"#E67E22":""; };
   fCli.addEventListener("input",()=>{ if(coletaNoCliente) marcaTroca(); }); fEmp.addEventListener("input",()=>{ if(coletaNoCliente) marcaTroca(); });
+  // pedidos antigos trocados guardavam os endereços invertidos: desinverte para cada endereço ficar com o seu dono
+  if(coletaNoCliente && !p.trocaV2){ const ce=fColEnd.value; fColEnd.value=fEnd.value; fEnd.value=ce; const bb=fBairro.value; fBairro.value=colBairro||""; colBairro=bb; }
+  // a loja (nome + endereço) e o cliente (nome + endereço + bairro + telefone) trocam de LUGAR juntos
+  let blocoLoja=null, blocoCliente=null, posTrocada=false;
+  const aplicarPosicao=()=>{ if(!blocoLoja||!blocoCliente||posTrocada===coletaNoCliente) return;
+    const marca=document.createComment(""); blocoLoja.replaceWith(marca); blocoCliente.replaceWith(blocoLoja); marca.replaceWith(blocoCliente); posTrocada=coletaNoCliente; };
   btTrocaCE.addEventListener("click",()=>{
-    const ce=fColEnd.value, ee=fEnd.value, bb=fBairro.value;
-    fColEnd.value=ee; fEnd.value=ce; fBairro.value=colBairro||""; colBairro=bb; coletaNoCliente=!coletaNoCliente; marcaTroca();
-    fEnd.dispatchEvent(new Event("input")); fBairro.dispatchEvent(new Event("change"));
-    toast(coletaNoCliente?"Coleta e entrega trocadas":"Coleta e entrega voltaram ao normal");
+    coletaNoCliente=!coletaNoCliente; marcaTroca(); aplicarPosicao();
+    toast(coletaNoCliente?"Trocado: busca no cliente e leva para a loja":"Coleta e entrega voltaram ao normal");
   });
-  marcaTroca();
+  marcaTroca(); setTimeout(aplicarPosicao,0);   // pedido que já estava trocado abre com os blocos no lugar certo
   const lblEnd=h("label",{for:"pEnd",text:"Endereço de entrega"});
   const lblTel=h("label",{for:"pTel",text:"Telefone / WhatsApp do cliente"});
   const blocoPagForm=h("div",{style:"display:flex;flex-direction:column;gap:12px"});
@@ -6441,7 +6446,7 @@ function abrirPedido(p,arquivoComanda,pre){
     campoPedCom,
     comercio()?null:h("div",{class:"painel"},
       tituloColeta,
-      (wrapColeta=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
+      (blocoLoja=wrapColeta=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
         campoEmpresa("pEmp",fEmp,fColEnd,dl),
         h("div",{class:"campo"},h("label",{for:"pColEnd",text:"Endereço de coleta"}),fColEnd))),
       central()?h("div",{class:"campo"},h("label",{for:"pTaxa",text:"Taxa da entrega cobrada da empresa (R$)"}),fTaxa):null,
@@ -6452,13 +6457,14 @@ function abrirPedido(p,arquivoComanda,pre){
     central()?btTrocaCE:null,
     h("div",{class:"painel"},
       tituloDestino,
+      (blocoCliente=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
       (wrapEntrega=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
       campoCliente(fCli,fEnd,"pCli",fTel),
       (central()||comercio())?campoCodCom:null,
       h("div",{class:"campo"},lblEnd,
         h("div",{style:"display:flex;gap:8px;align-items:center"},h("div",{style:"flex:1;min-width:0"},fEnd),maisEnd),avisoEnd),
       campoBairro)),
-      h("div",{class:"campo"},lblTel,fTel)),
+      h("div",{class:"campo"},lblTel,fTel)))),
     central()?h("div",{class:"campo"},h("label",{for:"pEnt",text:novo?"Entregador (opcional)":"Entregador"}),fEnt):null,
     novo&&central()&&fRota.options.length>1?h("div",{class:"campo"},h("label",{for:"pRota",text:"Adicionar a uma rota (opcional)"}),fRota):null,
     // editar (central): o botão "+ Rota" que ficava na lista agora fica aqui
@@ -6520,7 +6526,7 @@ function abrirPedido(p,arquivoComanda,pre){
     if(!entId && !comercio() && !(central() && (novo||aguardandoEnt))){ msg.hidden=false; msg.textContent="Escolha o entregador. Se a lista estiver vazia, cadastre a equipe na aba Equipe."; return; }
     const dados={
       numero:novo?"":(p.numero||""), data:fData.value||S.dia,
-      coletaEmpresa:comercio()?S.euNome:fEmp.value.trim(), coletaEndereco:comercio()?S.euEndereco:fColEnd.value.trim(),coletaBairro:comercio()?"":colBairro,coletaNoCliente:comercio()?false:coletaNoCliente,
+      coletaEmpresa:comercio()?S.euNome:fEmp.value.trim(), coletaEndereco:comercio()?S.euEndereco:fColEnd.value.trim(),coletaBairro:comercio()?"":colBairro,coletaNoCliente:comercio()?false:coletaNoCliente,trocaV2:!comercio()&&coletaNoCliente,
       cliente:fCli.value.trim(), clienteCodigo:fCli.dataset.cliente||p.clienteCodigo||"", pedidoComercio:fPedCom.value.trim(), atendente:atendLido||"",
       bairro: servico==="transferencia" ? (p.bairro||"") : fBairro.value.trim(),
       bonusPct,
@@ -6937,7 +6943,7 @@ function abrirConfirmacao(p,op){
       else Object.assign(upd,{receitaRecolhida:false,receitaPendente:true,receitaResolvida:false,receitaMotivo:motivoRec,receitaObs:motivoRec==="buscar"?recObs.value.trim():"",receitaBuscarEm:motivoRec==="buscar"?recObs.value.trim():""}); }
     if(upd.dinheiroCom==="fatura") Object.assign(upd,{pixComercioPendente:true,pixComercioValor:num(upd.valorDinheiro)});
     // ponto exato onde a entrega foi feita (GPS do celular): o mapa do app aprende o local do cliente
-    if(S.modo==="entregador" && !ehTransf(p)){ try{ const me=await Promise.race([minhaPosicao(),new Promise(r=>setTimeout(()=>r(null),2500))]);
+    if(S.modo==="entregador" && !ehTransf(p) && !p.coletaNoCliente){ try{ const me=await Promise.race([minhaPosicao(),new Promise(r=>setTimeout(()=>r(null),2500))]);
       if(me && (!me.prec || me.prec<=80) && pertoDeUnai(me)){ upd.entregaLat=Math.round(me.lat*1e6)/1e6; upd.entregaLng=Math.round(me.lng*1e6)/1e6;
         const k=chaveLocCli(p); if(k) S.db.doc("locCli/"+k).set({lat:upd.entregaLat,lng:upd.entregaLng,prec:me.prec||0,endereco:p.endereco||"",cliente:p.cliente||"",em:new Date().toISOString()}).catch(()=>{}); } }catch(e){} }
     try{
