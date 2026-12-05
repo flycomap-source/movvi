@@ -6423,9 +6423,10 @@ function abrirPedido(p,arquivoComanda,pre){
         const auto=v=>{ v=String(v||"").trim(); return !v || LOJAS_TRANSF.includes(v) || (cAntes && (v===cAntes.nome||v===cAntes.endereco)); };
         if(l==="Outros"){ if(auto(campo.value)) campo.value=""; if(campoEnd && auto(campoEnd.value)) campoEnd.value=""; }
         else{
-          if(auto(campo.value)) campo.value=c?c.nome:l;
-          if(campoEnd && c && c.endereco && auto(campoEnd.value)) campoEnd.value=c.endereco;
-          campo.dispatchEvent(new Event("change"));
+          // loja escolhida: nome e endereço SEMPRE do cadastro dessa loja (os campos ficam escondidos; antes ficava o endereço da loja anterior)
+          campo.value=c?c.nome:l;
+          if(campoEnd) campoEnd.value=(c&&c.endereco)||"";
+          campo.dispatchEvent(new Event("change")); if(campoEnd) campoEnd.dispatchEvent(new Event("input"));
         }
       }},(rotulos&&rotulos[l])||l)));
     return seg; };
