@@ -3426,7 +3426,9 @@ function cartaoOferta(o){
     b);
 }
 function dadosOferta(d,lojaUid,pedidoId,origemPath){
-  return {lojaUid,pedidoId,origemPath:origemPath||("lojas/"+lojaUid+"/pedidos/"+pedidoId),numero:d.numero||"",data:d.data||hoje(),coletaEmpresa:d.coletaEmpresa||"",coletaEndereco:d.coletaEndereco||"",
+  // o que a central escreveu sobre o serviço (o que é para fazer, transferência de/para) vai junto para o entregador
+  const serv={}; ["servicoTipo","servicoSub","servicoDesc","transfDe","transfPara","recadoBonus","atendente","pedidoComercio"].forEach(k=>{ if(d[k]) serv[k]=d[k]; });
+  return {...serv,lojaUid,pedidoId,origemPath:origemPath||("lojas/"+lojaUid+"/pedidos/"+pedidoId),numero:d.numero||"",data:d.data||hoje(),coletaEmpresa:d.coletaEmpresa||"",coletaEndereco:d.coletaEndereco||"",
     cliente:d.cliente||"",telefone:d.telefone||"",endereco:d.endereco||"",localizacao:d.localizacao||"",pagamento:d.pagamento||"dinheiro",valorDinheiro:num(d.valorDinheiro),valorNota:num(d.valorNota),pegarReceita:!!d.pegarReceita,produtosReceita:Array.isArray(d.produtosReceita)?d.produtosReceita:[],trocoPara:num(d.trocoPara),obs:d.obs||"",adicionais:Math.max(0,Math.round(num(d.adicionais))),criadoEm:d.criadoEm||new Date().toISOString(),
     valorCartao:num(d.valorCartao),...(d.tipoServico?{tipoServico:d.tipoServico}:{}),...(Array.isArray(d.registros)?{registros:d.registros}:{}),...(d.adicionaisPelaCentral?{adicionaisPelaCentral:true}:{}),...(d.adicionalMotivo?{adicionalMotivo:d.adicionalMotivo}:{}),...(num(d.bonusPct)>0?{bonusPct:num(d.bonusPct)}:{})};
 }
