@@ -7551,7 +7551,14 @@ function montarSemanasFat(){
   sel.dataset.mes=mes; sel.value=atual;
 }
 /* título do total de cima conforme o botão escolhido */
+/* filtro das faturas (central): "abertas" = fechadas ou em andamento e ainda não pagas · "pagas" = já pagas/recebidas */
+function filtroFat(com){
+  const f=S.fatFiltro==="pagas"?"pagas":"abertas";
+  const bt=(k,txt)=>h("button",{type:"button","aria-pressed":String(f===k),onclick:()=>{ S.fatFiltro=k; calcularFatura(); }},txt);
+  return h("div",{class:"seg",role:"group",style:"grid-template-columns:1fr 1fr"},bt("abertas","⏳ Em aberto · não "+(com?"recebidas":"pagas")),bt("pagas","✓ Já "+(com?"recebidas":"pagas")));
+}
 function rotuloTotalFat(soAberto){
+  if(S.fatFiltro==="pagas" && central()) return "Total já pago";
   if(fatModo==="dia") return "Total do dia";
   if(fatModo==="semana" && $("#fatSem").value!=="") return soAberto?"Em aberto na semana":"Total da semana";
   if(soAberto) return "Total em aberto";
@@ -7621,8 +7628,10 @@ async function calcularFatura(){
     bt.addEventListener("click",()=>{ if(!armado){ armado=true; bt.textContent=texto; setTimeout(()=>{ if(armado){ armado=false; bt.textContent=orig; } },4000); return; } armado=false; acao(); }); };
   // central (entregador ou comércio, qualquer período): só as faturas em aberto; recebida/paga sai da lista
   // e não soma no total — dá para ver de novo no botão "Ver as já pagas" (ou nos relatórios)
-  const soAberto=central(), nPagas=linhas.filter(w=>w.pago).length;
-  const visiveis=(soAberto&&!S.fatVerPagas?linhas.filter(w=>!w.pago&&(w.itens.length||!w.fechada||w.ajTransf)):linhas.slice())
+  // central: filtro "Em aberto" (não pagas) ou "Já pagas" (fechadas e pagas)
+  const verPagas=central()&&S.fatFiltro==="pagas", soAberto=central()&&!verPagas;
+  const visiveis=(soAberto?linhas.filter(w=>!w.pago&&(w.itens.length||!w.fechada||w.ajTransf))
+                  : verPagas?linhas.filter(w=>w.pago||(w.parcial&&w.fechada)):linhas.slice())
     .sort((x,y)=>(x.pago?1:0)-(y.pago?1:0));   // em aberto sempre em cima; as já pagas vão para baixo
   const cards=visiveis.map(w=>{ const i=linhas.indexOf(w);
     const st = !w.fechada ? h("span",{class:"pill",text:"Em andamento · fecha "+diaCurto(w.f)})
@@ -7657,7 +7666,7 @@ async function calcularFatura(){
     }
     return card;
   });
-  const total=soAberto?linhas.reduce((s,w)=>s+(w.pago?0:w.aberto),0):linhas.reduce((s,w)=>s+w.valor,0);
+  const total=soAberto?linhas.reduce((s,w)=>s+(w.pago?0:w.aberto),0):verPagas?linhas.reduce((s,w)=>s+w.valor-w.aberto,0):linhas.reduce((s,w)=>s+w.valor,0);
   const abertasFech=linhas.filter(w=>w.fechada&&w.itens.length&&!w.pago);
   const aPagar=abertasFech.reduce((s,w)=>s+w.aberto,0);
   const pagoTot=linhas.reduce((s,w)=>s+w.valor-w.aberto,0);
@@ -7672,9 +7681,8 @@ async function calcularFatura(){
     (S.modo==="entregador" && fatTipo==="entregador") ? kpiDinheiroComigo() : null,
     (S.modo==="entregador" && fatTipo==="entregador") ? kpiNotasDevolver() : null].filter(Boolean));
   $("#fatCards").hidden=false;
-  const btPagas=soAberto&&nPagas?h("button",{class:"btn sec full",type:"button",style:"font-size:13px;padding:8px",onclick:()=>{ S.fatVerPagas=!S.fatVerPagas; calcularFatura(); }},
-    S.fatVerPagas?"Esconder as já "+(com?"recebidas":"pagas"):"Ver as já "+(com?"recebidas":"pagas")+" ("+nPagas+")"):null;
-  out.replaceChildren(h("h3",{style:"margin:0",text:nome}),...(cards.length?cards:[h("p",{class:"muted",style:"margin:0",text:"Nenhuma fatura em aberto. Tudo "+(com?"recebido":"pago")+" ✓"})]),...(btPagas?[btPagas]:[]));
+  out.replaceChildren(h("h3",{style:"margin:0",text:nome}),...(central()?[filtroFat(com)]:[]),
+    ...(cards.length?cards:[h("p",{class:"muted",style:"margin:0",text:verPagas?"Nenhuma fatura "+(com?"recebida":"paga")+" neste período.":"Nenhuma fatura em aberto. Tudo "+(com?"recebido":"pago")+" ✓"})]));
   // fatura do comércio: dinheiro dele que está com a central (ele tem a receber) e que pode ser abatido da fatura
   if(com){
     const comCen=ps.filter(p=>dinComCentral(p)>0), totCen=comCen.reduce((s,p)=>s+dinComCentral(p),0);
@@ -7724,8 +7732,9 @@ async function calcularFaturaGeral(out,com,mes,minha){
     aPagar:valorDe(itens.filter(p=>!p[campo]&&fechado(p)))+aj,andamento:valorDe(itens.filter(p=>!p[campo]&&!fechado(p)))}; })
     .sort((a,b)=>b.aPagar-a.aPagar||a.nome.localeCompare(b.nome));
   // só o que está em aberto (entregador ou comércio): quem já está todo pago/recebido sai da lista e o pago não soma
-  const soAberto=true;
+  const verPagas=S.fatFiltro==="pagas", soAberto=!verPagas;
   if(soAberto){ linhas.forEach(l=>{ l.total=Math.round((l.aPagar+l.andamento)*100)/100; }); for(let i=linhas.length-1;i>=0;i--) if(linhas[i].total<=0) linhas.splice(i,1); }
+  else { linhas.forEach(l=>{ l.total=Math.round(l.pago*100)/100; }); for(let i=linhas.length-1;i>=0;i--) if(linhas[i].total<=0) linhas.splice(i,1); linhas.sort((a,b)=>b.total-a.total||a.nome.localeCompare(b.nome)); }
   const soma=f=>linhas.reduce((s,l)=>s+l[f],0);
   const kpi=(rot,val,cls)=>h("div",{class:"kpi"+(cls?" "+cls:"")},h("span",{text:rot}),h("b",{class:"num",text:val}));
   cardsEl.replaceChildren(...[
@@ -7737,8 +7746,9 @@ async function calcularFaturaGeral(out,com,mes,minha){
     kpi("Entregas",String(soma("n")))].filter(Boolean));
   cardsEl.hidden=false;
   const escolher=l=>{ if(![...sel.options].some(o=>o.value===l.k)) sel.append(h("option",{value:l.k,text:l.nome})); sel.value=l.k; atuEscolhas(["fatQuem"]); calcularFatura(); window.scrollTo(0,0); };
-  out.replaceChildren(...(linhas.length?linhas.map(l=>{
-    const st = l.aPagar>0 ? h("span",{class:"pill pend",text:(com?"A receber ":"A pagar ")+fmt(l.aPagar)})
+  out.replaceChildren(filtroFat(com),...(linhas.length?linhas.map(l=>{
+    const st = verPagas ? h("span",{class:"pill ok",text:(com?"Recebido ":"Pago ")+fmt(l.pago)})
+      : l.aPagar>0 ? h("span",{class:"pill pend",text:(com?"A receber ":"A pagar ")+fmt(l.aPagar)})
       : l.andamento>0 ? h("span",{class:"pill",text:"Em andamento "+fmt(l.andamento)})
       : h("span",{class:"pill ok",text:com?"Tudo recebido":"Tudo pago"});
     const card=h("button",{class:"painel",type:"button",style:"text-align:left;font:inherit;color:inherit;cursor:pointer;width:100%"},
@@ -7746,7 +7756,7 @@ async function calcularFaturaGeral(out,com,mes,minha){
       h("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center"},st,
         h("span",{class:"quem-ped",text:l.n+(l.n===1?" entrega":" entregas")+(l.pago?" · "+(com?"recebido ":"pago ")+fmt(l.pago):"")})));
     card.addEventListener("click",()=>escolher(l)); return card;
-  }):[h("p",{class:"muted",style:"margin:0",text:soAberto?"Nenhuma fatura em aberto. Tudo pago ✓":fatModo==="periodo"?"Nenhuma entrega neste período.":fatModo==="dia"?"Nenhuma entrega neste dia.":"Nenhuma entrega neste mês."})]));
+  }):[h("p",{class:"muted",style:"margin:0",text:verPagas?"Nenhuma fatura "+(com?"recebida":"paga")+" neste período.":soAberto?"Nenhuma fatura em aberto. Tudo pago ✓":fatModo==="periodo"?"Nenhuma entrega neste período.":fatModo==="dia"?"Nenhuma entrega neste dia.":"Nenhuma entrega neste mês."})]));
 }
 /* ---------- FATURAS FECHADAS: aviso e "foi pago?" (entregador e comércio) ---------- */
 function ultimaSemanaFechada(){ const t=hoje(), d=deIso(t).getDay(); const f=somaDias(t,-(d===0?7:d)); return [somaDias(f,-6),f]; }
