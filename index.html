@@ -7837,7 +7837,8 @@ async function abrirFaturasFechadas(){
       dicaFat.textContent=aba==="comercio"
         ? (n?"Marque o que cada comércio já pagou para a central.":"✓ Tudo recebido dos comércios ("+feitos+" de "+gs0.length+").")
         : (n?"Marque o que já foi pago a cada entregador.":"✓ Todos os entregadores já foram pagos ("+feitos+" de "+gs0.length+")."); }
-    const gs=grupos.filter(g=>g.tipo===aba), com=aba==="comercio";
+    // só as que ainda têm valor a pagar/receber; ao marcar Pago/Recebido ela sai da lista (os relatórios de faturas continuam mostrando todas)
+    const gs=grupos.filter(g=>g.tipo===aba&&!g.pago&&g.aberto>0), com=aba==="comercio";
     lista.replaceChildren(...(gs.length?gs.map(g=>{
       const dec=decisaoFat(g);
       const st = g.pago ? h("span",{class:"pill ok",text:com?"Recebido ✓":"Pago ✓"})
@@ -7857,7 +7858,7 @@ async function abrirFaturasFechadas(){
         h("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center"},st,h("span",{class:"quem-ped",text:g.itens.length+(g.itens.length===1?" entrega":" entregas")+(g.mensal?" · mês "+new Date(g.f+"T12:00").toLocaleDateString("pt-BR",{month:"long"})+" (mensal)":"")})),
         h("div",{style:"display:flex;gap:8px"},btS,btN),
         (!com && !g.pago) ? (()=>{ const pix=(membro(g.quem)||{}).pix; return pix?h("div",{style:"display:flex;gap:8px;align-items:center"},h("span",{class:"muted num",style:"font-size:13px;flex:1;overflow-wrap:anywhere",text:"💠 "+pix}),botaoCopiarPix(pix,g.nome)):null; })() : null);
-    }):[h("p",{class:"muted",style:"margin:0",text:"Nenhuma entrega nessa semana."})]));
+    }):[h("p",{class:"muted",style:"margin:0",text:grupos.some(g=>g.tipo===aba)?(aba==="comercio"?"Nada a receber ✓":"Nada a pagar ✓"):"Nenhuma entrega nessa semana."})]));
   };
   try{ grupos=await gruposFechados(); fatCache={f,n:S.equipe.length,em:Date.now(),grupos}; desenhar(); }
   catch(e){ lista.replaceChildren(h("p",{class:"aviso",text:"Não foi possível carregar ("+(e&&e.code||"erro")+")."})); }
