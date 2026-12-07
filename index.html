@@ -7609,13 +7609,13 @@ async function calcularFatura(){
   const nome=com?(($("#fatQuem").selectedOptions[0]||{}).text||quem):(central()?nomeEnt(quem):"você");
   const marcar=async(itens,bt,txtOk)=>{
     const agora=new Date().toISOString(); bt.disabled=true; bt.textContent="Registrando…";
-    try{ for(const p of itens.filter(p=>!p[campo])) await comRetry(()=>S.db.doc(p._path).update({[campo]:agora,[campo.replace("Em","Por")]:S.uid||""})); toast(txtOk); calcularFatura(); }
+    try{ await emParalelo(itens.filter(p=>!p[campo]),p=>comRetry(()=>S.db.doc(p._path).update({[campo]:agora,[campo.replace("Em","Por")]:S.uid||""}))); toast(txtOk); calcularFatura(); }
     catch(e){ bt.disabled=false; toast("Não foi possível registrar ("+(e&&e.code||"erro")+")."); }
   };
   const marcarComo=async(w,bt,pago)=>{ bt.disabled=true; bt.textContent="Registrando…";
     try{ if(porSemana) await marcarFatura(fatTipo,quem,w.f,w.itens,pago);
       else { const por=campo.replace("Em","Por"), agora=new Date().toISOString();
-        for(const p of w.itens.filter(p=>pago?!p[campo]:p[campo])) await comRetry(()=>S.db.doc(p._path).update(pago?{[campo]:agora,[por]:S.uid||""}:{[campo]:"",[por]:""})); } toast(pago?(com?"Recebido de ":"Pago a ")+nome:(com?"Marcado como não recebido":"Marcado como não pago")); calcularFatura(); }
+        await emParalelo(w.itens.filter(p=>pago?!p[campo]:p[campo]),p=>comRetry(()=>S.db.doc(p._path).update(pago?{[campo]:agora,[por]:S.uid||""}:{[campo]:"",[por]:""}))); } toast(pago?(com?"Recebido de ":"Pago a ")+nome:(com?"Marcado como não recebido":"Marcado como não pago")); calcularFatura(); }
     catch(e){ bt.disabled=false; toast("Não foi possível registrar ("+(e&&e.code||"erro")+")."); } };
   const confirma=(bt,texto,acao)=>{ let armado=false; const orig=bt.textContent;
     bt.addEventListener("click",()=>{ if(!armado){ armado=true; bt.textContent=texto; setTimeout(()=>{ if(armado){ armado=false; bt.textContent=orig; } },4000); return; } armado=false; acao(); }); };
@@ -7760,10 +7760,16 @@ function nomeComercioId(id){ const c=S.comercios.find(c=>slug(c.nome)===id)||S.e
 function gravarDecisaoFat(tipo,quem,f,status){
   return comRetry(()=>S.db.doc("faturasDecisoes/"+chaveFat(tipo,quem,f)).set({tipo,quem,semanaFim:f,status,em:new Date().toISOString(),por:S.uid||""}));
 }
+/* roda várias gravações ao mesmo tempo (antes era uma por vez: comércio com 200 entregas na semana demorava minutos) */
+async function emParalelo(lista,fn,n=12){
+  let i=0; const erros=[];
+  await Promise.all(Array.from({length:Math.min(n,lista.length)},async()=>{ while(i<lista.length){ const x=lista[i++]; try{ await fn(x); }catch(e){ erros.push(e); } } }));
+  if(erros.length) throw erros[0];
+}
 async function marcarFatura(tipo,quem,f,itens,pago){
   const campo=tipo==="comercio"?"pagoComercioEm":"pagoEntregadorEm", por=campo.replace("Em","Por"), agora=new Date().toISOString();
-  if(pago){ for(const p of itens.filter(p=>!p[campo])) await comRetry(()=>S.db.doc(p._path).update({[campo]:agora,[por]:S.uid||""})); }
-  else { for(const p of itens.filter(p=>p[campo])) await comRetry(()=>S.db.doc(p._path).update({[campo]:"",[por]:""})); }
+  if(pago) await emParalelo(itens.filter(p=>!p[campo]),p=>comRetry(()=>S.db.doc(p._path).update({[campo]:agora,[por]:S.uid||""})));
+  else await emParalelo(itens.filter(p=>p[campo]),p=>comRetry(()=>S.db.doc(p._path).update({[campo]:"",[por]:""})));
   await gravarDecisaoFat(tipo,quem,f,pago?"pago":"nao");
   S.fatDecis=Object.assign({},S.fatDecis,{[chaveFat(tipo,quem,f)]:{status:pago?"pago":"nao"}});
   if(fatCache.f===f){ const g=fatCache.grupos.find(g=>g.tipo===tipo&&g.quem===quem); if(g){ g.pago=pago; g.aberto=pago?0:g.valor; } }
