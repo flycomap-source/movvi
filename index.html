@@ -7622,7 +7622,8 @@ async function calcularFatura(){
   // central (entregador ou comércio, qualquer período): só as faturas em aberto; recebida/paga sai da lista
   // e não soma no total — dá para ver de novo no botão "Ver as já pagas" (ou nos relatórios)
   const soAberto=central(), nPagas=linhas.filter(w=>w.pago).length;
-  const visiveis=soAberto&&!S.fatVerPagas?linhas.filter(w=>!w.pago&&(w.itens.length||!w.fechada||w.ajTransf)):linhas;
+  const visiveis=(soAberto&&!S.fatVerPagas?linhas.filter(w=>!w.pago&&(w.itens.length||!w.fechada||w.ajTransf)):linhas.slice())
+    .sort((x,y)=>(x.pago?1:0)-(y.pago?1:0));   // em aberto sempre em cima; as já pagas vão para baixo
   const cards=visiveis.map(w=>{ const i=linhas.indexOf(w);
     const st = !w.fechada ? h("span",{class:"pill",text:"Em andamento · fecha "+diaCurto(w.f)})
       : !w.itens.length ? h("span",{class:"pill acert",text:"Sem entregas"})
