@@ -5556,6 +5556,7 @@ function montarRotaPorFotos(restaurar,op){
     try{
       const N=paradas.length, n0=await proximoNumero(N), agora=new Date().toISOString();
       const rotaId="rota"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      const antigas=S.modo==="entregador"?(entregasAbertasPorEntregador()[S.eu]||[]).slice():[], novasCriadas=[];
       for(let i=0;i<N;i++){ const x=paradas[i];
         let c=null; if(telValido(x.tel)){ if(podeCadastrarCliente()) try{ c=await clientePorTelefone(String(x.tel).trim(),String(x.end).trim(),String(x.nome||"").trim()); }catch(e){}
           else c=cliPorTel(x.tel)||null; }
@@ -5574,7 +5575,13 @@ function montarRotaPorFotos(restaurar,op){
           status:"pendente",acertado:false,criadoEm:agora,criadoPor:S.uid||"",aceitoEm:agora,registros:[{quem:quemAltera(),usuario:meuUsuario(),uid:S.uid||"",acao:"Pedido feito",em:agora},{quem:quemAltera(),usuario:meuUsuario(),uid:S.uid||"",acao:"Pedido aceito",em:agora}],
           ...(N>1?{rotaId,rotaQtd:N,rotaOrdem:i+1}:{})};
         await comRetry(()=>S.db.doc(colDe(S.eu)+"/"+rotaId+"-"+(i+1)).set(dados));
+        novasCriadas.push({...dados,id:rotaId+"-"+(i+1),_path:colDe(S.eu)+"/"+rotaId+"-"+(i+1)});
       }
+      // entrega que já está com ele há mais de 20 min vai para a 1ª posição da rota; depois as outras antigas, depois as novas
+      try{ const VINTE=20*60*1000, idade=p=>Date.now()-new Date(p.aceitoEm||p.criadoEm||Date.now()).getTime();
+        const velhas=antigas.filter(p=>idade(p)>VINTE).sort((a,b)=>idade(b)-idade(a));
+        if(velhas.length){ const resto=antigas.filter(p=>!velhas.includes(p)).sort(cmpSeq), ordem=[...velhas,...resto,...novasCriadas];
+          await gravarOrdemEntregas(ordem,chaveOrdem(ordem),{dono:S.eu}); } }catch(e){ console.warn("ordem da rota",e); }
       rascunhoRotaLimpar();
       fechar(); toast((N>1?"Rota com "+N+" entregas lançada":"Entrega lançada")+". Toque em Coletei quando sair para entregar.");
     }catch(e){ salvar.disabled=false; salvar.textContent="OK, lançar rota"; msg.hidden=false; msg.textContent="Não foi possível lançar ("+(e&&e.code||"erro")+"). Tente de novo."; }
