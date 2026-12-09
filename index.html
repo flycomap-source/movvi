@@ -6732,6 +6732,8 @@ function abrirConfirmacao(p,op){
   const btsPag={};
   let pagouDin=false, trocoEscolha="";
   const valPedido=valorACobrar(p);
+  // valor de mentira (comércio não mandou o valor e foi lançado R$ 0,01 ou nada): mudar é só correção, a central não é avisada
+  const valorProvisorio = anunc==="dinheiro" && valAnunc<=0.0101;
   // valor a receber editável: ex. duas entregas no mesmo lugar e o cliente pagou tudo junto → vira "Valor recebido"
   let valorEditado=null;
   const lblValor=h("span",{class:"muted",style:"font-weight:700",text:"Valor a receber"});
@@ -6958,7 +6960,7 @@ function abrirConfirmacao(p,op){
         adicionaisAntes:p.adicionalAConfirmar?Math.max(0,Math.round(num(p.adicionaisAntes))):Math.max(0,Math.round(num(p.adicionais))),
         adicionalMotivoAntes:p.adicionalAConfirmar?String(p.adicionalMotivoAntes||""):String(p.adicionalMotivo||"")} : {}),adicionalMotivo:adicAuto?(p.adicionalMotivo||"Lançado pela central"):adic?motivo.value.trim():""};
     const valRec = formaRec==="dinheiro" ? num(fValRec.value) : 0;
-    const alterado = formaRec!==anunc || (formaRec==="dinheiro" && Math.abs(valRec-valAnunc)>0.009);
+    const alterado = formaRec!==anunc || (formaRec==="dinheiro" && !valorProvisorio && Math.abs(valRec-valAnunc)>0.009);
     Object.assign(upd,{pagamentoConfirmado:true,pagamentoAnunciado:anunc,valorAnunciado:valAnunc,pagamento:formaRec,valorDinheiro:valRec,pagamentoAlterado:alterado});
     if(formaRec==="dinheiro") upd.dinheiroCom = dinheiroFicaNaLoja(p) ? "loja" : escolhaDin==="fatura" ? "fatura" : escolhaDin==="central" ? "central" : "loja";
     if(fotoId) upd.fotoId=fotoId;
@@ -6982,9 +6984,9 @@ function abrirConfirmacao(p,op){
       else Object.assign(upd,{trocoDevido:sobra,trocoPendente:true,trocoResolvido:false});
     }
     if(valorEditado!==null){
-      Object.assign(upd,{valorRecebidoEditado:true,valorReceberOriginal:valPedido,valorRecebidoTotal:valorEditado,pagamentoAlterado:true});
+      Object.assign(upd,valorProvisorio?{}:{valorRecebidoEditado:true,valorReceberOriginal:valPedido,valorRecebidoTotal:valorEditado,pagamentoAlterado:true});
       if(formaRec==="dinheiro") upd.valorDinheiro=valorEditado; else if(formaRec==="cartao") upd.valorCartao=valorEditado; else if(formaRec==="convenio") upd.valorNota=valorEditado;
-      (upd.registros||[]).push({quem:quemAltera(),usuario:meuUsuario(),uid:S.uid||"",acao:"Valor recebido alterado de "+fmt(valPedido)+" para "+fmt(valorEditado),em:new Date().toISOString()});
+      (upd.registros||[]).push({quem:quemAltera(),usuario:meuUsuario(),uid:S.uid||"",acao:(valorProvisorio?"Valor da compra corrigido de ":"Valor recebido alterado de ")+fmt(valPedido)+" para "+fmt(valorEditado),em:new Date().toISOString()});
     }
     // valor da compra corrigido (cartão/convênio): grava o valor certo, sem contar como alteração e sem avisar a central
     if(!transf && valorEditado===null && (formaRec==="cartao"||formaRec==="convenio") && fValCor.value.trim()){
@@ -7009,7 +7011,8 @@ function abrirConfirmacao(p,op){
         if(!adicAuto && adic!==adIni) mud.push((adic>adIni?"+"+(adic-adIni):String(adic-adIni))+" adicional"+(Math.abs(adic-adIni)>1?"is":"")+(adic>0&&upd.adicionalMotivo?" — motivo: "+upd.adicionalMotivo:""));
         else if(!adicAuto && adic>0 && String(upd.adicionalMotivo||"").trim()!==String(p.adicionalMotivo||"").trim()) mud.push("motivo do adicional: "+upd.adicionalMotivo);
         if(upd.pagamento!==anunc) mud.push("pagamento: "+(PAG[anunc]||anunc)+" → "+(PAG[upd.pagamento]||upd.pagamento));
-        if(valorEditado!==null) mud.push("valor recebido: "+fmt(valPedido)+" → "+fmt(valorEditado));
+        if(valorProvisorio){}
+        else if(valorEditado!==null) mud.push("valor recebido: "+fmt(valPedido)+" → "+fmt(valorEditado));
         else if(upd.pagamento==="dinheiro" && anunc==="dinheiro" && Math.abs(valRec-valAnunc)>0.009 && !upd.trocoDevolver && !(trocoEscolha==="dei")) mud.push("valor recebido: "+fmt(valAnunc)+" → "+fmt(valRec));
         if(upd.pixTrocoPendente) mud.push("troco a enviar por Pix: "+fmt(num(upd.trocoDevido)>0?num(upd.trocoDevido):num(upd.pixTrocoValor))+(upd.pixClienteNome?" para "+upd.pixClienteNome:""));
         if(!mud.length && upd.obsFinalizacao) mud.push("deixou observação");
