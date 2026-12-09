@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}@keyframes bolhaEntra{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
-</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=15"></script></head><body>
+</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=16"></script></head><body>
 
 <title>Movvi+ Entregas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -450,9 +450,10 @@ body .solic-loja .loja{color:var(--ink)}
     </div>
     <div class="painel" id="acessoForm" style="text-align:left">
       <div class="campo"><span class="lbl">Você é</span>
-        <div class="seg" id="acTipo" role="group" aria-label="Tipo de acesso" style="grid-template-columns:1fr 1fr">
+        <div class="seg" id="acTipo" role="group" aria-label="Tipo de acesso" style="grid-template-columns:1fr 1fr 1fr">
           <button type="button" data-t="entregador" aria-pressed="true">Entregador</button>
           <button type="button" data-t="comercio" aria-pressed="false">Comércio</button>
+          <button type="button" data-t="cliente" aria-pressed="false">Cliente</button>
         </div>
       </div>
       <div class="campo"><label for="acNome" id="acNomeLbl">Seu nome</label><input class="inp" id="acNome" autocomplete="given-name" placeholder="Ex.: Melissa"></div>
@@ -590,6 +591,7 @@ body .solic-loja .loja{color:var(--ink)}
 
   <!-- EQUIPE (só central) -->
   <section class="view" id="v-pagina" hidden></section>
+  <section class="view" id="v-busca" hidden style="display:flex;flex-direction:column;gap:10px"></section>
   <section class="view" id="v-equipe" hidden>
     <div>
       <div class="eyebrow">Cadastro</div>
@@ -1057,12 +1059,14 @@ function fontes(entId){
 let viewAtual="entregas", relCarregado=false;
 function irPara(v){
   if(S.modo==="semacesso"||S.modo==="desativado"||S.modo==="carregando") v="acesso";
+  if(S.modo==="cliente" && v!=="pagina") v="busca";
   if(v==="equipe" && !central()) v="entregas";
   if(v==="equipe") setTimeout(()=>mostrarCadastro(cadAtual),0);
   if(v==="acerto" && comercio()) v="entregas";
   viewAtual=v; guardarTela();
   document.querySelectorAll(".aba").forEach(b=>{ if(b.dataset.v===v) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
-  ["acesso","entregas","acerto","relatorios","equipe","pagina"].forEach(x=>{ $("#v-"+x).hidden = x!==v; });
+  ["acesso","entregas","acerto","relatorios","equipe","pagina","busca"].forEach(x=>{ $("#v-"+x).hidden = x!==v; });
+  if(v==="busca") renderBusca();
   $("#fab").hidden = v!=="entregas" || !(central()||comercio()||S.modo==="entregador");
   $("#fabCli").hidden = v!=="entregas" || !central();
   // caixinha flutuante: no início só o "+"; nas outras telas só a casinha
@@ -1254,16 +1258,16 @@ function aplicarModo(){
 }
 function renderQuem(){
   const b=$("#btnQuem");
-  $("#wmResto").textContent = central() ? "Unaí - Central" : S.modo==="entregador" && S.euNome ? "Unaí - "+String(S.euNome).trim().split(/\s+/)[0] : S.modo==="comercio" && S.euNome ? "Unaí - "+S.euNome : "Unaí";
+  $("#wmResto").textContent = S.modo==="cliente" ? BUSCA_NOME : central() ? "Unaí - Central" : S.modo==="entregador" && S.euNome ? "Unaí - "+String(S.euNome).trim().split(/\s+/)[0] : S.modo==="comercio" && S.euNome ? "Unaí - "+S.euNome : "Unaí";
   if(central()||S.modo==="entregador"){
     b.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
     const rot=central()?"Menu e configurações":"Minha conta e configurações";
     b.setAttribute("aria-label",rot); b.title=rot; b.style.padding="7px 10px"; return;
   }
   b.removeAttribute("aria-label"); b.style.padding="";
-  b.textContent = (S.modo==="entregador"||comercio()) ? S.euNome : S.modo==="carregando" ? "Carregando…" : "Sem acesso";
+  b.textContent = (S.modo==="entregador"||comercio()||S.modo==="cliente") ? S.euNome : S.modo==="carregando" ? "Carregando…" : "Sem acesso";
 }
-$("#btnQuem").addEventListener("click",()=>{ if(central()) abrirMenuCentral(); else if(comercio()||S.modo==="entregador") abrirConta(); });
+$("#btnQuem").addEventListener("click",()=>{ if(central()) abrirMenuCentral(); else if(comercio()||S.modo==="entregador") abrirConta(); else if(S.modo==="cliente") abrirContaCliente(); });
 /* central só de pedidos (entregador com permissão): ver, editar, trocar entregador e acompanhar */
 function abrirMenuCentralPedidos(){
   const item=(icone,titulo,desc,acao)=>{ const b=h("button",{class:"btn sec full",type:"button",style:"justify-content:flex-start;text-align:left;gap:12px;padding:12px 14px"},
@@ -1316,6 +1320,7 @@ function abrirMenuCentral(){
     item("☺","Clientes","Cadastrar, editar e buscar clientes",()=>{ irPara("equipe"); mostrarCadastro("clientes"); }),
     item("🛵","Entregadores","Cadastrar, editar, senhas e pedidos de acesso",()=>{ irPara("equipe"); mostrarCadastro("entregadores"); }),
     item("🏪","Comércios","Cadastrar, editar, senhas e pedidos de acesso",()=>{ irPara("equipe"); mostrarCadastro("comercios"); }),
+    item("🛍",BUSCA_NOME,"Clientes que pedem busca: Pix da central, taxa e liberar clientes",()=>abrirBuscaConfig()),
     window.movviListarContas?item("🔑","Contas de acesso","Ver quem criou usuário e redefinir senhas",()=>abrirContasAcesso()):null,
     item("●","Acesso e status","On-line, disponível, bloquear e desbloquear",()=>abrirControle()),
     sec("Aparelho"),
@@ -1968,11 +1973,11 @@ function renderAcesso(){
   const chCad="movvi.cadEnviado."+(S.uid||"");
   if(cad && cad.tipo && S.db && S.uid && S.modo==="semacesso" && !S.cadEnviado && !ls.get(chCad)){
     S.cadEnviado=true; ls.set(chCad,"1");
-    S.db.doc("solicitacoes/"+S.uid).set({nome:cad.nome||"",tipo:cad.tipo,endereco:cad.tipo==="comercio"?(cad.endereco||""):"",telefone:cad.telefone||"",pix:cad.tipo==="entregador"?(cad.pix||""):"",
+    S.db.doc("solicitacoes/"+S.uid).set({nome:cad.nome||"",tipo:cad.tipo,endereco:(cad.tipo==="comercio"||cad.tipo==="cliente")?(cad.endereco||""):"",telefone:cad.telefone||"",pix:cad.tipo==="entregador"?(cad.pix||""):"",
       ...(S.meuUsuario?{usuario:S.meuUsuario}:{}),criadoEm:new Date().toISOString()}).catch(()=>{ S.cadEnviado=false; });
     tit.textContent="Pedido enviado"; txt.textContent="Olá, "+(cad.nome||"")+". A central já recebeu seu cadastro. Assim que liberar, o app abre para você."; form.hidden=true; return;
   }
-  tit.textContent="Você é entregador ou comércio?";
+  tit.textContent="Você é entregador, comércio ou cliente?";
   txt.textContent="Escolha e informe seus dados. A central libera seu acesso.";
   form.hidden=false;
 }
@@ -2007,8 +2012,9 @@ document.querySelectorAll("#acTipo button").forEach(b=>b.addEventListener("click
   $("#acNomeLbl").textContent = tipoAcesso==="comercio" ? "Nome do comércio" : "Seu nome";
   $("#acNome").placeholder = tipoAcesso==="comercio" ? "Ex.: Farmácia Central" : "Ex.: Melissa";
   $("#acSobCampo").hidden = tipoAcesso==="comercio";
-  $("#acEndCampo").hidden = tipoAcesso!=="comercio";
-  $("#acTelCampo").hidden = tipoAcesso!=="comercio";
+  $("#acEndCampo").hidden = tipoAcesso==="entregador";
+  $("#acTelCampo").hidden = tipoAcesso==="entregador";
+  $("#acEndCampo").querySelector("label").textContent = tipoAcesso==="cliente" ? "Seu endereço (rua, número e bairro)" : "Endereço de coleta";
   $("#acPixCampo").hidden = tipoAcesso!=="entregador";
 }));
 $("#acPedir").addEventListener("click",async()=>{
@@ -2019,8 +2025,11 @@ $("#acPedir").addEventListener("click",async()=>{
   if(tipoAcesso==="entregador" && pix.length<5){ toast("Informe sua chave Pix."); return; }
   if(tipoAcesso==="comercio" && !endereco){ toast("Informe o endereço do comércio."); return; }
   if(tipoAcesso==="comercio" && !telValido(telefone)){ toast("Informe o telefone do comércio."); return; }
+  if(tipoAcesso==="cliente" && !sob){ toast("Informe seu sobrenome."); return; }
+  if(tipoAcesso==="cliente" && !endereco){ toast("Informe seu endereço."); return; }
+  if(tipoAcesso==="cliente" && !telValido(telefone)){ toast("Informe seu telefone com DDD."); return; }
   if(!S.db||!S.uid){ toast("Entre com seu usuário para pedir acesso."); return; }
-  try{ await comRetry(()=>S.db.doc("solicitacoes/"+S.uid).set({nome,...(tipoAcesso==="entregador"?{primeiroNome:primeiro,sobrenome:sob}:{}),tipo:tipoAcesso,endereco:tipoAcesso==="comercio"?endereco:"",telefone,pix:tipoAcesso==="entregador"?pix:"",...(S.meuUsuario?{usuario:S.meuUsuario}:{}),criadoEm:new Date().toISOString()}));
+  try{ await comRetry(()=>S.db.doc("solicitacoes/"+S.uid).set({nome,...(tipoAcesso==="entregador"?{primeiroNome:primeiro,sobrenome:sob}:{}),tipo:tipoAcesso,endereco:tipoAcesso!=="entregador"?endereco:"",telefone,pix:tipoAcesso==="entregador"?pix:"",...(S.meuUsuario?{usuario:S.meuUsuario}:{}),criadoEm:new Date().toISOString()}));
     S.db.doc("senhas/"+S.uid).update({tipo:tipoAcesso,nome}).catch(()=>{});
     toast("Pedido enviado à central"); }
   catch(e){ toast("Não foi possível enviar ("+(e&&e.code||"erro")+"). Peça à central para te convidar por e-mail como Editor."); }
@@ -3331,16 +3340,16 @@ function cartaoSolicitacaoLoja(p){
     const cel=(txt,cls)=>h("span",{class:"c "+(cls||""),title:txt||"",text:txt||"—"});
     const rota=p.tipo==="rota", par=rota?(p.paradas||[]):[];
     const pag=rota?"":(p.pagamento==="pix"?"Pago":PAG[p.pagamento]||"—");
-    const det=[espera!==null?"há "+fmtMin(espera):"", rota?"Rota · "+par.length+" entregas":"", p.tipoServico==="transferencia"?"🔁 Transf.":"",
+    const det=[espera!==null?"há "+fmtMin(espera):"", rota?"Rota · "+par.length+" entregas":"", p.tipoServico==="transferencia"?"🔁 Transf.":"", p.busca?"🛍 Busca aí":"",
       num(p.bonusPct)>0?"🎁 +"+num(p.bonusPct)+"% bônus":"", num(p.adicionais)>0?"+"+num(p.adicionais)+" adic.":"", p.obs?"📝 "+p.obs:""].filter(Boolean).join(" · ");
     sel.style.cssText="padding:2px 6px;font-size:12px;height:auto;min-height:0;width:100%";
     const pq="padding:2px 5px;font-size:11px";
     rec.className="mini-bt"; rec.style.cssText=pq;
-    const acoes=h("span",{class:"c acoes-l",style:"display:flex;gap:3px;overflow:visible"},rota?null:h("button",{class:"mini-bt",type:"button",style:pq,onclick:e=>{ e.stopPropagation(); abrirPedido(p); }},"Editar"),rec);
+    const acoes=h("span",{class:"c acoes-l",style:"display:flex;gap:3px;overflow:visible"},buscaLiberada(p)?null:botaoPixBusca(p,true),rota?null:h("button",{class:"mini-bt",type:"button",style:pq,onclick:e=>{ e.stopPropagation(); abrirPedido(p); }},"Editar"),rec);
     // segue as mesmas colunas escolhidas em ⚙ Colunas
     const cols=estiloColunas(), C={};
     const faz=(k,fn)=>{ if(cols.includes(k)) C[k]=fn(); };
-    faz("sit",()=>h("span",{class:"c"},h("span",{class:"badge-l",style:"background:var(--laranja);display:inline-block",text:p.publicado?"Aguardando":"Enviando…"})));
+    faz("sit",()=>h("span",{class:"c"},h("span",{class:"badge-l",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)")+";display:inline-block",text:!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguard. Pix"):p.publicado?"Aguardando":"Enviando…"})));
     faz("hora",()=>cel((p.data!==hoje()?diaCurto(p.data)+" ":"")+hora,"num"));
     faz("coleta",()=>h("span",{class:"c",title:p.coletaEmpresa||p.coletaEndereco||""},h("b",{text:p.coletaEmpresa||p.coletaEndereco||"—"}),(p.numero&&!cols.includes("pedido"))?h("span",{class:"sub num",text:"#"+p.numero}):null));
     faz("pedido",()=>cel(p.numero?"#"+p.numero:"","num forte"));
@@ -3370,9 +3379,10 @@ function cartaoSolicitacaoLoja(p){
   return h("div",{class:"solic-loja",style:"border-color:var(--laranja)"},
     colunaAoLado(rotaC?blocoRota({coletaEmpresa:p.coletaEmpresa,coletaEndereco:p.coletaEndereco}):blocoRota(p),
       colunaEnt(h("span",{class:"muted num",style:"font-size:8.5px;line-height:1",text:espera!==null?"pedido há "+fmtMin(espera):""}),
-        h("span",{class:"ped-badge",style:"background:var(--laranja)",text:rotaC?"Rota · "+nC+" entregas":(p.publicado?"Disponível":"Enviando…")}),ganhoC)),
+        h("span",{class:"ped-badge",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)"),text:rotaC?"Rota · "+nC+" entregas":!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguardando Pix"):(p.publicado?"Disponível":"Enviando…")}),ganhoC)),
     rotaC?listaParadas(p.paradas):null,
-    h("div",{class:"meta"},p.tipoServico==="transferencia"?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🔁 Transferência / Receita"}):null,(rotaC||p.tipoServico==="transferencia")?null:pillPag(p),h("span",{class:"quem-ped",text:"Pedido "+(p.data!==hoje()?diaCurto(p.data)+" ":"")+(hora?"às "+hora:"")})),
+    p.busca&&!buscaLiberada(p)?botaoPixBusca(p,false):null,
+    h("div",{class:"meta"},p.busca?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🛍 Busca aí"+(p.buscaPixAvisado&&!buscaLiberada(p)?" · cliente diz que pagou":"")}):null,p.tipoServico==="transferencia"?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🔁 Transferência / Receita"}):null,(rotaC||p.tipoServico==="transferencia")?null:pillPag(p),h("span",{class:"quem-ped",text:"Pedido "+(p.data!==hoje()?diaCurto(p.data)+" ":"")+(hora?"às "+hora:"")})),
     p.servicoTipo==="outros"?h("div",{class:"obs",style:"font-style:normal;font-weight:800;color:var(--royal)",text:"➕ "+nomeServico(p)}):null,
     p.obs?h("div",{class:"obs",text:p.obs}):null,
     h("div",{style:"display:flex;gap:8px;align-items:center"},h("div",{style:"flex:1;min-width:0"},sel),
@@ -3427,7 +3437,7 @@ function cartaoOferta(o){
 }
 function dadosOferta(d,lojaUid,pedidoId,origemPath){
   // o que a central escreveu sobre o serviço (o que é para fazer, transferência de/para) vai junto para o entregador
-  const serv={}; ["servicoTipo","servicoSub","servicoDesc","transfDe","transfPara","recadoBonus","atendente","pedidoComercio"].forEach(k=>{ if(d[k]) serv[k]=d[k]; });
+  const serv={}; ["servicoTipo","servicoSub","servicoDesc","transfDe","transfPara","recadoBonus","atendente","pedidoComercio","busca","buscaOque","bairro"].forEach(k=>{ if(d[k]) serv[k]=d[k]; });
   return {...serv,lojaUid,pedidoId,origemPath:origemPath||("lojas/"+lojaUid+"/pedidos/"+pedidoId),numero:d.numero||"",data:d.data||hoje(),coletaEmpresa:d.coletaEmpresa||"",coletaEndereco:d.coletaEndereco||"",
     cliente:d.cliente||"",telefone:d.telefone||"",endereco:d.endereco||"",localizacao:d.localizacao||"",pagamento:d.pagamento||"dinheiro",valorDinheiro:num(d.valorDinheiro),valorNota:num(d.valorNota),pegarReceita:!!d.pegarReceita,produtosReceita:Array.isArray(d.produtosReceita)?d.produtosReceita:[],trocoPara:num(d.trocoPara),obs:d.obs||"",adicionais:Math.max(0,Math.round(num(d.adicionais))),criadoEm:d.criadoEm||new Date().toISOString(),
     valorCartao:num(d.valorCartao),...(d.tipoServico?{tipoServico:d.tipoServico}:{}),...(Array.isArray(d.registros)?{registros:d.registros}:{}),...(d.adicionaisPelaCentral?{adicionaisPelaCentral:true}:{}),...(d.adicionalMotivo?{adicionalMotivo:d.adicionalMotivo}:{}),...(num(d.bonusPct)>0?{bonusPct:num(d.bonusPct)}:{})};
@@ -3719,17 +3729,25 @@ function assinarCentralExtras(){
     });
     renderPedidos();
   },e=>console.warn("abertos",e)));
-  S.comercios.filter(c=>c.uid && c.ativo!==false).forEach(c=>{
+  ouvirClientesBusca(); publicarLojasBusca();
+  [...S.comercios.filter(c=>c.uid && c.ativo!==false),
+   ...(S.limitada?[]:S.buscaClientes.filter(x=>x.ativo!==false).map(x=>({uid:x.id,nome:BUSCA_NOME+" · "+(x.nome||"cliente"),busca:true})))].forEach(c=>{
     const col="lojas/"+c.uid+"/pedidos";
     let primeira=true;
     S.subsLoja.push(S.db.collection(col).where("status","==","solicitado").onSnapshot(snap=>{
       const muds=snap.docChanges();
       S.lojaPedidos[col]=snap.docs.map(d=>({id:d.id,_path:col+"/"+d.id,lojaUid:c.uid,...d.data()}));
-      if(!primeira && muds.some(ch=>ch.type==="added")) novoPedido("Novo pedido de "+c.nome);
+      if(!primeira && !c.busca && muds.some(ch=>ch.type==="added")) novoPedido("Novo pedido de "+c.nome);
       muds.forEach(ch=>{
         const p={id:ch.doc.id,_path:col+"/"+ch.doc.id,lojaUid:c.uid,...(ch.doc.data()||{})};
         if(ch.type==="removed") S.db.doc("aceites/"+p.id).get().then(a=>{ if(!a.exists) recolherOfertas(p.id); }).catch(()=>{});
-        else if(ch.type==="modified" || !p.publicado) publicarOferta(p).catch(e=>console.warn("publicar",e));
+        else{
+          // Busca aí: ganha número do pedido; só vai para os entregadores depois que a central confirma o Pix da taxa
+          if(p.busca && !p.numero && !S.numerandoBusca?.[p.id]){ (S.numerandoBusca=S.numerandoBusca||{})[p.id]=1;
+            proximoNumero(1).then(n=>S.db.doc(p._path).update({numero:String(n).padStart(6,"0")})).catch(()=>{ delete S.numerandoBusca[p.id]; }); }
+          if(!buscaLiberada(p)){ if(ch.type==="added" && !primeira) novoPedido(p.buscaPixAvisado?"Busca aí: cliente pagou o Pix, confira":"Novo pedido no Busca aí"); else if(ch.type==="modified" && p.buscaPixAvisado && !(S.buscaAvisou=S.buscaAvisou||new Set()).has(p.id) && S.buscaAvisou.add(p.id)) novoPedido("Busca aí: "+(p.cliente||"cliente")+" avisou que pagou o Pix"); }
+          else if(ch.type==="modified" || !p.publicado) publicarOferta(p).catch(e=>console.warn("publicar",e));
+        }
       });
       primeira=false; renderPedidos();
     },e=>console.warn(col,e)));
@@ -7645,7 +7663,7 @@ async function calcularFatura(){
   let ps;
   try{ ps=await buscarPeriodo(de,ate,com?undefined:quem); }catch(e){ if(minha===fatSeq) out.replaceChildren(h("div",{class:"aviso",text:"Não foi possível buscar os pedidos ("+(e&&e.code||"erro")+")."})); return; }
   if(minha!==fatSeq) return;   // o usuário já trocou a escolha: esta resposta é velha
-  ps=ps.filter(p=>p.status==="entregue" && (!com || slug(p.coletaEmpresa||"")===quem));
+  ps=ps.filter(p=>p.status==="entregue" && (!com || (slug(p.coletaEmpresa||"")===quem && !p.busca)));
   const campo=com?"pagoComercioEm":"pagoEntregadorEm";
   const valorDe=itens=>com?valorFatCom(itens):valorFatEnt(itens);
   const t=hoje();
@@ -7765,7 +7783,7 @@ async function calcularFaturaGeral(out,com,mes,minha){
   out.replaceChildren(h("p",{class:"muted",text:"Calculando…"}));
   let ps; try{ ps=await buscarPeriodo(de,ate); }catch(e){ if(minha===fatSeq) out.replaceChildren(h("div",{class:"aviso",text:"Não foi possível buscar os pedidos ("+(e&&e.code||"erro")+")."})); return; }
   if(minha!==fatSeq || fatTipo!==(com?"comercio":"entregador")||$("#fatQuem").value) return;
-  ps=ps.filter(p=>p.status==="entregue");
+  ps=ps.filter(p=>p.status==="entregue" && !(com && p.busca));
   const campo=com?"pagoComercioEm":"pagoEntregadorEm";
   const valorDe=itens=>com?valorFatCom(itens):valorFatEnt(itens);
   const fechado=p=>!porSemana||((com?fechamentoCom(slug(p.coletaEmpresa||"")):fechamentoDe(p.entregadorId))==="mensal" ? String(p.data).slice(0,7)<t.slice(0,7) : somaDias(inicioSemana(p.data),6)<t);
@@ -7839,7 +7857,7 @@ async function faturasDaSemana(a,f,soMensais){
         nome:tipo==="comercio"?nomeComercioId(quem):nomeEnt(quem)}); }); };
   // semana: só quem tem fechamento semanal · mês: só quem tem fechamento mensal (entregadores e comércios)
   agrupa("entregador",p=>p.entregadorId&&((fechamentoDe(p.entregadorId)==="mensal")===!!soMensais)?p.entregadorId:"","pagoEntregadorEm",valorFatEnt);
-  agrupa("comercio",p=>{ const k=slug(p.coletaEmpresa||""); return k&&((fechamentoCom(k)==="mensal")===!!soMensais)?k:""; },"pagoComercioEm",valorFatCom);
+  agrupa("comercio",p=>{ if(p.busca) return ""; const k=slug(p.coletaEmpresa||""); return k&&((fechamentoCom(k)==="mensal")===!!soMensais)?k:""; },"pagoComercioEm",valorFatCom);
   out.forEach(g=>{ g.mensal=!!soMensais; });
   return out.sort((x,y)=>x.nome.localeCompare(y.nome));
 }
@@ -9893,6 +9911,7 @@ function renderSolicitacoes(){
   box.append(h("h3",{text:"Pedidos de acesso"}));
   S.solicitacoes.forEach(sol=>{
     if(sol.tipo==="comercio"){ box.append(cartaoSolComercio(sol)); return; }
+    if(sol.tipo==="cliente"){ box.append(cartaoSolCliente(sol)); return; }
     const semAcesso=S.equipe.filter(e=>!e.uid && e.ativo!==false);
     const sel=h("select",{class:"inp",id:"sol-"+sol.id},
       h("option",{value:"",text:"Cadastrar como novo entregador"}),
@@ -9972,6 +9991,270 @@ async function sincronizarVinculo(m, mud){
   if(!m.uid) return;
   const n={...m,...mud};
   await comRetry(()=>S.db.doc("vinculos/"+m.uid).set({equipeId:m.id,nome:n.nome,taxa:num(n.taxa),ativo:n.ativo!==false,semAdicional:!!n.semAdicional,acessoCentral:!!n.acessoCentral,semLocalizacao:!!n.semLocalizacao,grupo:grupoDe(n),fechamento:n.fechamento==="mensal"?"mensal":"semanal"}));
+}
+/* ===================== BUSCA AÍ — o cliente pede para buscar uma compra já paga =====================
+   Cliente liberado pela central (vínculo tipo "cliente"). O pedido vai para lojas/<uid do cliente>/pedidos,
+   igual ao pedido de um comércio. A taxa é paga por Pix para a central: a central confirma o Pix e só então
+   a entrega vai para os entregadores. */
+const BUSCA_NOME="Busca aí";
+const modoCliente = () => S.modo==="cliente";
+S.buscaCfg={}; S.buscaLojas=[]; S.buscaClientes=[]; S.buscaPixOk=new Set(); S.meusPedidosBusca=[];
+function taxaBusca(bairro){ const f=num(S.buscaCfg.taxaFixa); if(f>0) return f; const t=bairro?taxaBairroDelivery(bairro):0; return t>0?t:TAXA_PADRAO; }
+function ouvirConfigBusca(){
+  if(S.subBuscaCfg) return;
+  S.subBuscaCfg=S.db.doc("config/buscaAi").onSnapshot(sn=>{ S.buscaCfg=sn.exists?(sn.data()||{}):{}; if(modoCliente()) renderBusca(); },()=>{});
+  S.subBuscaLojas=S.db.doc("config/buscaLojas").onSnapshot(sn=>{ const d=sn.exists?(sn.data()||{}):{}; S.buscaLojas=Array.isArray(d.lista)?d.lista:[]; },()=>{});
+}
+/* central: lista pública das lojas (nome e endereço) para o cliente escolher onde buscar */
+let _buscaLojasGravada="";
+function publicarLojasBusca(){
+  if(!central()||S.limitada||!S.db) return;
+  const m=new Map();
+  (S.comercios||[]).filter(c=>c.ativo!==false&&c.nome).forEach(c=>m.set(slug(c.nome),{nome:c.nome,endereco:c.endereco||""}));
+  (S.empresas||[]).filter(e=>e.nome&&!m.has(slug(e.nome))).forEach(e=>m.set(slug(e.nome),{nome:e.nome,endereco:e.endereco||""}));
+  const lista=[...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome)), j=JSON.stringify(lista);
+  if(j===_buscaLojasGravada) return; _buscaLojasGravada=j;
+  if(j===JSON.stringify(S.buscaLojas)) return;
+  S.db.doc("config/buscaLojas").set({lista,atualizadoEm:new Date().toISOString()}).catch(()=>{ _buscaLojasGravada=""; });
+}
+const STATUS_BUSCA=p=>{
+  const s=p.status;
+  if(s==="entregue") return ["Entregue ✓","var(--ok)"];
+  if(s==="cancelado"||s==="recusado"||s==="excluido") return [s==="recusado"?"Recusado pela central":"Cancelado","var(--muted)"];
+  if(s==="a_caminho") return ["A caminho de você"+(p.entregadorNome?" · "+p.entregadorNome:""),"var(--royal)"];
+  if(s==="aceita") return ["Entregador indo buscar"+(p.entregadorNome?" · "+p.entregadorNome:""),"var(--royal)"];
+  if(!p.buscaPixOk) return [p.buscaPixAvisado?"Conferindo o Pix da taxa":"Falta pagar a taxa (Pix)","var(--laranja)"];
+  return ["Procurando entregador","var(--laranja)"];
+};
+function ouvirMeusPedidosBusca(){
+  if(S.subMeusBusca||!S.db||!S.uid) return;
+  let ant={};
+  S.subMeusBusca=S.db.collection("lojas/"+S.uid+"/pedidos").orderBy("criadoEm","desc").limit(40).onSnapshot(snap=>{
+    const l=snap.docs.map(d=>({id:d.id,_path:"lojas/"+S.uid+"/pedidos/"+d.id,...d.data()}));
+    l.forEach(p=>{ const a=ant[p.id]; if(a && (a.status!==p.status || !!a.buscaPixOk!==!!p.buscaPixOk)) alerta(BUSCA_NOME+": "+STATUS_BUSCA(p)[0]); });
+    ant=Object.fromEntries(l.map(p=>[p.id,{status:p.status,buscaPixOk:p.buscaPixOk}]));
+    S.meusPedidosBusca=l; renderBusca();
+  },e=>console.warn("busca",e));
+}
+function renderBusca(){
+  const v=$("#v-busca"); if(!v||!modoCliente()) return;
+  const nome=String(S.euNome||"").trim().split(/\s+/)[0]||"";
+  const abertos=S.meusPedidosBusca.filter(p=>!["entregue","cancelado","recusado","excluido"].includes(p.status));
+  const antigos=S.meusPedidosBusca.filter(p=>!abertos.includes(p)).slice(0,15);
+  const cartao=p=>{ const [t,c]=STATUS_BUSCA(p), aberto=abertos.includes(p);
+    const quando=p.criadoEm?new Date(p.criadoEm).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+    const bts=[];
+    if(aberto && !p.buscaPixOk) bts.push(h("button",{class:"btn full",type:"button",onclick:()=>abrirPixBusca(p)},"💠 Pagar a taxa ("+fmt(p.taxaCobrada)+")"));
+    if(p.status==="solicitado"){ let armado=false; const bc=h("button",{class:"btn sec full",type:"button"},"Cancelar pedido");
+      bc.addEventListener("click",async()=>{ if(!armado){ armado=true; bc.textContent="Toque de novo para cancelar"; setTimeout(()=>{ armado=false; bc.textContent="Cancelar pedido"; },3000); return; }
+        try{ await comRetry(()=>S.db.doc(p._path).update({status:"cancelado",canceladoEm:new Date().toISOString(),canceladoPor:S.uid||""})); toast("Pedido cancelado"); }catch(e){ toast("Não foi possível cancelar."); } });
+      bts.push(bc); }
+    return h("div",{class:"painel",style:"gap:6px;border-left:5px solid "+c},
+      h("div",{style:"display:flex;justify-content:space-between;gap:8px;align-items:center"},h("b",{style:"color:"+c,text:t}),h("span",{class:"muted num",style:"font-size:12px",text:quando})),
+      h("div",null,h("span",{class:"muted",style:"font-size:13px",text:"Buscar em "}),h("b",{text:p.coletaEmpresa||p.coletaEndereco||"—"})),
+      p.buscaOque?h("div",{style:"font-size:14px",text:"📦 "+p.buscaOque}):null,
+      h("div",{class:"muted",style:"font-size:13px",text:"Entregar em "+[p.endereco,p.bairro].filter(Boolean).join(" · ")}),
+      h("div",{class:"muted num",style:"font-size:13px",text:"Taxa: "+fmt(p.taxaCobrada)+(p.numero?" · Pedido #"+p.numero:"")}),
+      ...bts); };
+  v.replaceChildren(...[
+    h("div",{style:"display:flex;flex-direction:column;gap:4px;margin:4px 0 6px"},
+      h("div",{class:"eyebrow",text:"🛍 "+BUSCA_NOME}),
+      h("h2",{style:"margin:0",text:nome?"Olá, "+nome+"!":"Olá!"}),
+      h("p",{class:"muted",style:"margin:0",text:"Comprou em alguma loja e já pagou? A gente busca e leva até você."})),
+    h("button",{class:"btn lar full",type:"button",style:"font-size:18px;padding:16px",onclick:()=>abrirPedidoBusca()},"🛵 Pedir uma busca"),
+    abertos.length?h("h3",{style:"margin:14px 0 4px",text:"Em andamento"}):null,
+    ...abertos.map(cartao),
+    antigos.length?h("h3",{style:"margin:14px 0 4px",text:"Pedidos anteriores"}):null,
+    ...antigos.map(cartao),
+    (!abertos.length&&!antigos.length)?h("p",{class:"muted",style:"margin:10px 2px",text:"Você ainda não fez nenhum pedido."}):null,
+    S.buscaCfg.whats?h("a",{class:"btn sec full",href:"https://wa.me/55"+String(S.buscaCfg.whats).replace(/\D/g,"").replace(/^55/,""),target:"_blank",rel:"noopener"},"💬 Falar com a central no WhatsApp"):null].filter(Boolean));
+}
+function abrirPedidoBusca(){
+  const vc=S.euCli||{};
+  const fLoja=h("select",{class:"inp",id:"bLoja"},h("option",{value:"",text:"Escolha a loja"}),
+    ...S.buscaLojas.map((l,i)=>h("option",{value:String(i),text:l.nome})),h("option",{value:"outro",text:"Outro lugar (digitar)"}));
+  const fOutroNome=h("input",{class:"inp",id:"bOutNome",placeholder:"Nome do lugar"});
+  const fOutroEnd=h("input",{class:"inp",id:"bOutEnd",placeholder:"Endereço do lugar (rua, número, bairro)"});
+  const boxOutro=h("div",{style:"display:flex;flex-direction:column;gap:8px",hidden:true},fOutroNome,fOutroEnd);
+  fLoja.addEventListener("change",()=>{ boxOutro.hidden=fLoja.value!=="outro"; });
+  const fOque=h("input",{class:"inp",id:"bOque",placeholder:"Ex.: remédio, lanche, roupa, documento…"});
+  const fNomeCompra=h("input",{class:"inp",id:"bNomeCompra",value:vc.nome||S.euNome||"",placeholder:"Nome que está na compra"});
+  const fEnd=h("input",{class:"inp",id:"bEnd",value:vc.endereco||"",placeholder:"Rua, número, complemento"});
+  const fBai=h("input",{class:"inp",id:"bBai",value:vc.bairro||"",placeholder:"Bairro"});
+  const fTel=h("input",{class:"inp",id:"bTel",type:"tel",inputmode:"tel",value:vc.telefone||"",placeholder:"(38) 99999-9999"});
+  const fObs=h("textarea",{class:"inp",id:"bObs",rows:2,placeholder:"Alguma informação para o entregador? (opcional)"});
+  const chkPago=h("input",{type:"checkbox",id:"bPago"});
+  const txTaxa=h("b",{class:"num",style:"font-size:22px"});
+  const atTaxa=()=>{ txTaxa.textContent=fmt(taxaBusca(fBai.value.trim())); };
+  fBai.addEventListener("input",atTaxa); fBai.addEventListener("change",atTaxa); atTaxa();
+  try{ ligarBairroPelaRua(fEnd,fBai); }catch(e){}
+  const msg=h("div",{class:"aviso",hidden:true});
+  const ok=h("button",{class:"btn full",type:"button"},"Continuar para o Pix da taxa");
+  const campo=(id,rot,el)=>h("div",{class:"campo"},h("label",{for:id,text:rot}),el);
+  const fechar=abrirSheet("Pedir uma busca",[
+    campo("bLoja","Onde buscar",fLoja), boxOutro,
+    campo("bOque","O que é",fOque),
+    campo("bNomeCompra","Nome que está na compra",fNomeCompra),
+    h("label",{for:"bPago",class:"painel",style:"flex-direction:row;align-items:center;gap:10px;border-color:var(--ok)"},chkPago,
+      h("span",null,h("b",{text:"A compra já está paga"}),h("div",{class:"muted",style:"font-size:13px",text:"Por enquanto o "+BUSCA_NOME+" só busca pedidos já pagos na loja."}))),
+    h("h3",{style:"margin:6px 0 0",text:"Entregar para você"}),
+    campo("bEnd","Endereço",fEnd), campo("bBai","Bairro",(()=>{ try{ return comListaBairros(fBai); }catch(e){ return fBai; } })()),
+    campo("bTel","Telefone / WhatsApp",fTel),
+    campo("bObs","Observação",fObs),
+    h("div",{class:"painel",style:"flex-direction:row;justify-content:space-between;align-items:center"},h("span",{style:"font-weight:800",text:"Taxa da entrega (Pix)"}),txTaxa),
+    msg, ok]);
+  ok.addEventListener("click",async()=>{
+    msg.hidden=true; const erro=t=>{ msg.hidden=false; msg.textContent=t; };
+    let loja=null;
+    if(fLoja.value==="outro"){ if(!fOutroNome.value.trim()||!fOutroEnd.value.trim()) return erro("Informe o nome e o endereço do lugar onde buscar."); loja={nome:fOutroNome.value.trim(),endereco:fOutroEnd.value.trim()}; }
+    else if(fLoja.value!=="") loja=S.buscaLojas[num(fLoja.value)];
+    if(!loja) return erro("Escolha onde buscar.");
+    if(!fOque.value.trim()) return erro("Diga o que é para buscar.");
+    if(!chkPago.checked) return erro("Confirme que a compra já está paga. Por enquanto só buscamos pedidos pagos.");
+    if(!fEnd.value.trim()) return erro("Informe o endereço de entrega.");
+    if(!fBai.value.trim()) return erro("Informe o bairro.");
+    if(!telValido(fTel.value)) return erro("Informe o telefone com DDD.");
+    ok.disabled=true; ok.textContent="Enviando…";
+    const agora=new Date().toISOString(), oque=fOque.value.trim(), nc=fNomeCompra.value.trim();
+    const d={busca:true,tipoServico:"busca",servicoTipo:"entrega",numero:"",data:hoje(),
+      coletaEmpresa:loja.nome,coletaEndereco:loja.endereco||"",coletaBairro:"",coletaNoCliente:false,
+      cliente:vc.nome||S.euNome||"",telefone:fTel.value.trim(),endereco:fEnd.value.trim(),bairro:fBai.value.trim(),
+      pagamento:"pix",valorDinheiro:0,valorCartao:0,valorNota:0,trocoPara:0,pegarReceita:false,produtosReceita:[],
+      buscaOque:oque,buscaNomeCompra:nc,obs:"🛍 Busca aí: "+oque+(nc?" · compra no nome de "+nc:"")+(fObs.value.trim()?" · "+fObs.value.trim():""),
+      taxaCobrada:taxaBusca(fBai.value.trim()),buscaPixAvisado:false,buscaPixOk:false,
+      status:"solicitado",acertado:false,criadoEm:agora,criadoPor:S.uid||"",
+      registros:[{quem:"Cliente",usuario:S.meuUsuario||"",nome:vc.nome||S.euNome||"",uid:S.uid||"",acao:"Pedido feito pelo "+BUSCA_NOME,em:agora}]};
+    try{
+      const ref=await comRetry(()=>S.db.collection("lojas/"+S.uid+"/pedidos").add(d));
+      // guarda o endereço como padrão do cliente para a próxima vez
+      if(!vc.endereco||vc.endereco!==d.endereco||vc.bairro!==d.bairro) S.db.doc("buscaPerfil/"+S.uid).set({endereco:d.endereco,bairro:d.bairro,telefone:d.telefone,em:agora}).catch(()=>{});
+      Object.assign(S.euCli,{endereco:d.endereco,bairro:d.bairro,telefone:d.telefone});
+      fechar(); abrirPixBusca({id:ref.id,_path:"lojas/"+S.uid+"/pedidos/"+ref.id,...d});
+    }catch(e){ ok.disabled=false; ok.textContent="Continuar para o Pix da taxa"; erro("Não foi possível enviar ("+(e&&e.code||"erro")+"). Tente de novo."); }
+  });
+}
+function abrirPixBusca(p){
+  const c=S.buscaCfg||{}, chave=String(c.pixChave||"").trim();
+  const btCop=h("button",{class:"btn sec full",type:"button"},"📋 Copiar a chave Pix");
+  btCop.addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(chave); toast("Chave Pix copiada"); }catch(e){ toast(chave); } });
+  const ja=h("button",{class:"btn full",type:"button"},p.buscaPixAvisado?"Já avisei que paguei ✓":"✅ Já paguei a taxa");
+  const fechar=abrirSheet("Pagar a taxa por Pix",[
+    h("div",{class:"painel",style:"align-items:center;gap:4px;text-align:center"},
+      h("span",{class:"muted",text:"Valor da taxa"}),h("b",{class:"num",style:"font-size:30px",text:fmt(p.taxaCobrada)})),
+    c.qrUrl?h("img",{src:c.qrUrl,alt:"QR code Pix da central",style:"width:240px;max-width:100%;align-self:center;border-radius:12px;background:#fff;padding:8px"}):null,
+    chave?h("div",{class:"painel",style:"gap:4px"},h("span",{class:"muted",style:"font-size:13px",text:"Chave Pix"+(c.pixNome?" · "+c.pixNome:"")}),h("b",{class:"num",style:"word-break:break-all",text:chave})):
+      (!c.qrUrl?h("div",{class:"aviso",text:"A central ainda não cadastrou a chave Pix. Fale com a central."}):null),
+    chave?btCop:null,
+    h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Depois de pagar, toque em “Já paguei”. Quando a central confirmar o Pix, o pedido vai para os entregadores."}),
+    ja]);
+  ja.addEventListener("click",async()=>{ ja.disabled=true;
+    try{ await comRetry(()=>S.db.doc(p._path).update({buscaPixAvisado:true,buscaPixAvisadoEm:new Date().toISOString()})); toast("Avisamos a central. Assim que confirmar, seu pedido sai."); fechar(); }
+    catch(e){ ja.disabled=false; toast("Não foi possível avisar. Tente de novo."); } });
+}
+function abrirContaCliente(){
+  mostrarPagina(BUSCA_NOME,S.euNome||"",[
+    h("div",{class:"painel",style:"gap:4px"},h("b",{text:S.euNome||""}),
+      S.euCli&&S.euCli.telefone?h("span",{class:"muted num",text:"📱 "+S.euCli.telefone}):null,
+      S.euCli&&S.euCli.endereco?h("span",{class:"muted",text:"🏠 "+[S.euCli.endereco,S.euCli.bairro].filter(Boolean).join(" · ")}):null),
+    h("button",{class:"btn sec full",type:"button",onclick:()=>irPara("busca")},"Voltar aos meus pedidos"),
+    window.movviSair?h("button",{class:"btn sec full",type:"button",style:"color:var(--bad)",onclick:()=>window.movviSair()},"Sair da conta"):null]);
+}
+/* ----- central ----- */
+function cartaoSolCliente(sol){
+  const nome=h("input",{class:"inp",id:"solcn-"+sol.id,value:sol.nome||""});
+  const tel=h("input",{class:"inp",id:"solct-"+sol.id,type:"tel",inputmode:"tel",value:sol.telefone||""});
+  const end=h("input",{class:"inp",id:"solce-"+sol.id,value:sol.endereco||"",placeholder:"Endereço de entrega"});
+  const bai=h("input",{class:"inp",id:"solcb-"+sol.id,value:sol.bairro||bairroNoEndereco(sol.endereco||"")||"",placeholder:"Bairro"});
+  const lib=h("button",{class:"btn",type:"button"},"Liberar cliente");
+  const rec=h("button",{class:"btn sec",type:"button"},"Recusar");
+  lib.addEventListener("click",async()=>{
+    if(!nome.value.trim()){ toast("Informe o nome."); return; }
+    lib.disabled=true; lib.textContent="Liberando…";
+    try{ const uid=sol.id;
+      await comRetry(()=>S.db.doc("vinculos/"+uid).set({tipo:"cliente",nome:nome.value.trim(),telefone:tel.value.trim(),endereco:end.value.trim(),bairro:bai.value.trim(),ativo:true,liberadoEm:new Date().toISOString()}));
+      await comRetry(()=>S.db.doc("solicitacoes/"+uid).delete());
+      toast("Cliente liberado no "+BUSCA_NOME+": "+nome.value.trim());
+    }catch(e){ lib.disabled=false; lib.textContent="Liberar cliente"; toast("Não foi possível liberar ("+(e&&e.code||"erro")+")."); }
+  });
+  rec.addEventListener("click",async()=>{ try{ await S.db.doc("solicitacoes/"+sol.id).delete(); toast("Pedido recusado"); }catch(e){ toast("Não foi possível recusar."); } });
+  return h("div",{class:"sol"},
+    h("div",null,h("span",{class:"pill",style:"background:var(--royal);color:#fff",text:"🛍 Cliente · "+BUSCA_NOME}),h("div",{class:"muted",style:"font-size:13px;margin-top:4px",text:"Pediu acesso "+(sol.criadoEm?new Date(sol.criadoEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"")})),
+    h("div",{class:"campo"},h("label",{for:"solcn-"+sol.id,text:"Nome"}),nome),
+    h("div",{class:"campo"},h("label",{for:"solct-"+sol.id,text:"Telefone / WhatsApp"}),tel),
+    h("div",{class:"campo"},h("label",{for:"solce-"+sol.id,text:"Endereço"}),end),
+    h("div",{class:"campo"},h("label",{for:"solcb-"+sol.id,text:"Bairro"}),bai),
+    h("div",{style:"display:flex;gap:8px"},lib,rec));
+}
+function ouvirClientesBusca(){
+  if(S.subBuscaCli||!central()||S.limitada) return;
+  S.subBuscaCli=S.db.collection("vinculos").where("tipo","==","cliente").onSnapshot(snap=>{
+    const antes=S.buscaClientes.filter(c=>c.ativo!==false).map(c=>c.id).sort().join(",");
+    S.buscaClientes=snap.docs.map(d=>({id:d.id,...d.data()})).sort(porNome);
+    if(S.buscaClientes.filter(c=>c.ativo!==false).map(c=>c.id).sort().join(",")!==antes) reassinarExtras();
+  },()=>{});
+  S.subBuscaPix=S.db.collection("buscaPix").onSnapshot(snap=>{ S.buscaPixOk=new Set(snap.docs.map(d=>d.id)); renderPedidos(); },()=>{});
+}
+const buscaLiberada=p=>!p.busca || S.buscaPixOk.has(p.id);
+async function confirmarPixBusca(p){
+  await comRetry(()=>S.db.doc("buscaPix/"+p.id).set({path:p._path,taxa:num(p.taxaCobrada),cliente:p.cliente||"",em:new Date().toISOString(),por:S.uid||""}));
+  S.buscaPixOk.add(p.id);
+  const upd={buscaPixOk:true,buscaPixOkEm:new Date().toISOString()};
+  await comRetry(()=>S.db.doc(p._path).update(upd));
+  await publicarOferta({...p,...upd}).catch(e=>console.warn("publicar",e));
+  toast("Pix confirmado · pedido enviado aos entregadores");
+}
+function botaoPixBusca(p,mini){
+  const b=h("button",{class:mini?"mini-bt":"btn full",type:"button",style:mini?"padding:2px 5px;font-size:11px;background:var(--ok);color:#fff;border-color:var(--ok)":"background:var(--ok);border-color:var(--ok)"},mini?"Pix ✓":"💠 Confirmar Pix da taxa ("+fmt(p.taxaCobrada)+")");
+  let armado=false;
+  b.addEventListener("click",async e=>{ e.stopPropagation();
+    if(!armado){ armado=true; b.textContent=mini?"Confirmar?":"Toque de novo: recebi "+fmt(p.taxaCobrada)+" no Pix"; setTimeout(()=>{ armado=false; b.textContent=mini?"Pix ✓":"💠 Confirmar Pix da taxa ("+fmt(p.taxaCobrada)+")"; },3500); return; }
+    b.disabled=true; try{ await confirmarPixBusca(p); }catch(err){ b.disabled=false; toast("Não foi possível confirmar ("+(err&&err.code||"erro")+")."); } });
+  return b;
+}
+function abrirBuscaConfig(){
+  const c=S.buscaCfg||{};
+  const fChave=h("input",{class:"inp",id:"bcChave",value:c.pixChave||"",autocomplete:"off",placeholder:"CPF/CNPJ, telefone, e-mail ou chave aleatória"});
+  const fNome=h("input",{class:"inp",id:"bcNome",value:c.pixNome||"",placeholder:"Nome de quem recebe"});
+  const fWhats=h("input",{class:"inp",id:"bcWhats",type:"tel",inputmode:"tel",value:c.whats||"",placeholder:"(38) 99999-9999"});
+  const fTaxa=h("input",{class:"inp num",id:"bcTaxa",inputmode:"decimal",value:num(c.taxaFixa)?fmtInput(num(c.taxaFixa)):"",placeholder:"Vazio = tabela de bairros"});
+  let qrUrl=c.qrUrl||"";
+  const img=h("img",{alt:"QR code Pix",style:"width:200px;max-width:100%;border-radius:12px;background:#fff;padding:6px",hidden:!qrUrl,src:qrUrl||undefined});
+  const inpQr=h("input",{type:"file",accept:"image/*",hidden:true});
+  const btQr=h("button",{class:"btn sec full",type:"button",onclick:()=>inpQr.click()},qrUrl?"Trocar a foto do QR code":"📷 Enviar a foto do QR code Pix");
+  const btTiraQr=h("button",{class:"btn sec full",type:"button",hidden:!qrUrl,onclick:()=>{ qrUrl=""; img.hidden=true; btTiraQr.hidden=true; btQr.textContent="📷 Enviar a foto do QR code Pix"; }},"Tirar o QR code");
+  inpQr.addEventListener("change",async()=>{ const f=inpQr.files&&inpQr.files[0]; if(!f) return;
+    btQr.disabled=true; btQr.textContent="Enviando…";
+    try{ if(!S.assets && S.use) S.assets=await S.use("assets"); const r=await S.assets.upload(await comprimir(f)); qrUrl=r.url; img.src=qrUrl; img.hidden=false; btTiraQr.hidden=false; btQr.textContent="Trocar a foto do QR code"; }
+    catch(e){ toast("Não foi possível enviar a foto."); btQr.textContent=qrUrl?"Trocar a foto do QR code":"📷 Enviar a foto do QR code Pix"; }
+    btQr.disabled=false; });
+  const salvar=h("button",{class:"btn full",type:"button"},"Salvar");
+  salvar.addEventListener("click",async()=>{ salvar.disabled=true;
+    try{ await comRetry(()=>S.db.doc("config/buscaAi").set({pixChave:fChave.value.trim(),pixNome:fNome.value.trim(),whats:fWhats.value.trim(),taxaFixa:num(fTaxa.value),qrUrl,atualizadoEm:new Date().toISOString()}));
+      _buscaLojasGravada=""; publicarLojasBusca(); toast("Busca aí salvo"); }
+    catch(e){ toast("Não foi possível salvar ("+(e&&e.code||"erro")+")."); }
+    salvar.disabled=false; });
+  const lista=h("div",{style:"display:flex;flex-direction:column;gap:8px"});
+  const desenha=()=>{ lista.replaceChildren(...(S.buscaClientes.length?S.buscaClientes.map(cl=>{
+      const at=cl.ativo!==false, b=h("button",{class:"mini-bt",type:"button"},at?"Desativar":"Reativar");
+      b.addEventListener("click",async()=>{ try{ await comRetry(()=>S.db.doc("vinculos/"+cl.id).update({ativo:!at})); cl.ativo=!at; desenha(); toast(at?"Cliente desativado":"Cliente reativado"); }catch(e){ toast("Não foi possível alterar."); } });
+      return h("div",{class:"painel",style:"flex-direction:row;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;"+(at?"":"opacity:.6")},
+        h("div",{style:"min-width:0"},h("b",{text:cl.nome||"Sem nome"}),h("div",{class:"muted",style:"font-size:12px",text:[cl.telefone,cl.endereco,cl.bairro].filter(Boolean).join(" · ")})),b); })
+      :[h("p",{class:"muted",style:"margin:0",text:"Nenhum cliente liberado ainda. Os pedidos de acesso aparecem em Entregadores / Comércios."})])); };
+  desenha();
+  const pend=(S.solicitacoes||[]).filter(s=>s.tipo==="cliente");
+  mostrarPagina("Configurações",BUSCA_NOME,[
+    h("p",{class:"muted",style:"margin:0;font-size:13px",text:"O cliente pede para buscar uma compra já paga. Ele paga a taxa por Pix para a central; quando você confirma o Pix, o pedido vai para os entregadores."}),
+    h("h3",{style:"margin:6px 0 0",text:"Pix da central"}),
+    h("div",{class:"campo"},h("label",{for:"bcChave",text:"Chave Pix"}),fChave),
+    h("div",{class:"campo"},h("label",{for:"bcNome",text:"Nome de quem recebe"}),fNome),
+    img,btQr,btTiraQr,inpQr,
+    h("div",{class:"campo"},h("label",{for:"bcTaxa",text:"Taxa fixa (R$)"}),fTaxa),
+    h("div",{class:"campo"},h("label",{for:"bcWhats",text:"WhatsApp da central (botão para o cliente)"}),fWhats),
+    salvar,
+    pend.length?h("h3",{style:"margin:10px 0 0",text:"Pedidos de acesso ("+pend.length+")"}):null,
+    ...pend.map(cartaoSolCliente),
+    h("h3",{style:"margin:10px 0 0",text:"Clientes liberados"}),
+    lista]);
 }
 /* ---------- CADASTROS: clientes · entregadores · comércios ---------- */
 /* número de ordem de cadastro (000001, 000002…), pela data em que foi cadastrado */
@@ -10527,6 +10810,7 @@ $("#acDe").value=periodo("mes")[0]; $("#acAte").value=hoje();
   }
   db.doc("config/central").onSnapshot(sn=>{ const d=sn.exists?(sn.data()||{}):{}; S.nomeCentral=d.nome||"Central"; if(num(d.valorAdicional)>0) VALOR_ADICIONAL=num(d.valorAdicional); if(typeof renderPedidos==="function") renderPedidos(); },()=>{});
   setTimeout(()=>verificarDinComercio(),5000);
+  try{ ouvirConfigBusca(); }catch(e){}
   db.doc("config/servicos").onSnapshot(sn=>{ const d=sn.exists?(sn.data()||{}):{};
     Object.keys(PRECO_SERV).forEach(k=>{ if(num(d[k])>0) PRECO_SERV[k]=num(d[k]); }); if(num(d.entrega)>0) TAXA_PADRAO=num(d.entrega); },()=>{});
   db.doc("config/campanhas").onSnapshot(sn=>{ const d=sn.exists?(sn.data()||{}):{}; S.campanhas=Array.isArray(d.lista)?d.lista:[]; if(S.redesenharCampanhas&&$("#v-pagina")&&!$("#v-pagina").hidden) S.redesenharCampanhas(); },()=>{});
@@ -10574,7 +10858,10 @@ $("#acDe").value=periodo("mes")[0]; $("#acAte").value=hoje();
     db.doc("vinculos/"+S.uid).onSnapshot(s=>{
       const v=s.exists?s.data():null;
       const antes=S.modo;
-      if(v && v.ativo!==false && v.tipo==="comercio"){ S.modo="comercio"; S.euNome=v.nome||"Comércio"; S.euEndereco=v.endereco||""; S.euTaxa=num(v.taxa??TAXA_PADRAO); S.euCategoria=v.categoria||"farmacia";
+      if(v && v.ativo!==false && v.tipo==="cliente"){ S.modo="cliente"; S.euNome=v.nome||"Cliente"; S.euCli={...(S.euCli||{}),nome:v.nome||"",telefone:v.telefone||"",endereco:v.endereco||"",bairro:v.bairro||"",...(S.buscaPerfil||{})};
+        if(!S.subBuscaPerfil) S.subBuscaPerfil=db.doc("buscaPerfil/"+S.uid).onSnapshot(sn=>{ if(sn.exists){ const d=sn.data()||{}; S.buscaPerfil={endereco:d.endereco||"",bairro:d.bairro||"",telefone:d.telefone||""}; Object.assign(S.euCli,S.buscaPerfil); } },()=>{});
+        ouvirMeusPedidosBusca(); }
+      else if(v && v.ativo!==false && v.tipo==="comercio"){ S.modo="comercio"; S.euNome=v.nome||"Comércio"; S.euEndereco=v.endereco||""; S.euTaxa=num(v.taxa??TAXA_PADRAO); S.euCategoria=v.categoria||"farmacia";
         if(!S.subEquipeCom) S.subEquipeCom=db.collection("equipe").onSnapshot(snap=>{ S.equipe=snap.docs.map(d=>({id:d.id,...d.data()})).filter(e=>e.nome).sort(porNome); assinarDia(); },()=>{}); }
       else if(v && v.ativo!==false){ S.modo="entregador"; S.eu=v.equipeId; S.euNome=v.nome||"Entregador"; S.euTaxa=num(v.taxa); S.euSemAdicional=!!v.semAdicional; S.euSemLocal=!!v.semLocalizacao; S.euAcessoCentral=!!v.acessoCentral; if(!v.acessoCentral) try{ sessionStorage.removeItem("movvi.centralPedidos"); }catch(e){} S.euFechamento=v.fechamento==="mensal"?"mensal":"semanal"; S.euGrupo=v.grupo==="outros"?"outros":"movvi"; }
       else if(v){ S.modo="desativado"; }

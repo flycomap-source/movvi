@@ -376,7 +376,7 @@
   #movviLogin .tr{border:0;background:none;color:#004AAD;font-weight:700;padding:6px;cursor:pointer}
   #movviLogin .er{background:#FDE3E1;color:#B42318;border-radius:10px;padding:10px 12px;font-size:14px}
   #movviLogin .mt{color:#5F6285;font-size:13px;text-align:center;margin:0}
-  #movviLogin .tp{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#EEF0F8;border-radius:12px;padding:4px}
+  #movviLogin .tp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#EEF0F8;border-radius:12px;padding:4px}
   #movviLogin .tp button{border:0;border-radius:9px;padding:10px;font:800 15px "Nunito",system-ui,sans-serif;background:transparent;color:#5F6285;cursor:pointer}
   #movviLogin .tp button[aria-pressed="true"]{background:#004AAD;color:#fff}
   #movviLogin form{max-height:calc(100vh - 32px);overflow:auto}`;
@@ -387,12 +387,12 @@
     el.innerHTML = `<form autocomplete="on">
       <div class="lg">MOVVi<i>+</i></div>
       <p class="mt">${cad ? "Primeiro acesso: faça seu cadastro. Depois a central libera você." : "Entre com seu usuário e senha."}</p>
-      ${cad ? `<div class="tp" role="group" aria-label="Você é"><button type="button" data-t="entregador" aria-pressed="true">Entregador</button><button type="button" data-t="comercio" aria-pressed="false">Comércio</button></div>
+      ${cad ? `<div class="tp" role="group" aria-label="Você é"><button type="button" data-t="entregador" aria-pressed="true">Entregador</button><button type="button" data-t="comercio" aria-pressed="false">Comércio</button><button type="button" data-t="cliente" aria-pressed="false">Cliente</button></div>
       <label><span id="mlNomeLbl">Seu nome</span><input id="mlNome" autocomplete="given-name" required></label>
       <label id="mlSobL">Sobrenome<input id="mlSob" autocomplete="family-name"></label>
       <label>Telefone / WhatsApp<input id="mlTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(38) 99999-9999" required></label>
       <label id="mlPixL">Chave Pix (para receber os pagamentos)<input id="mlPix" autocomplete="off" placeholder="CPF, telefone, e-mail ou chave aleatória"></label>
-      <label id="mlEndL" style="display:none">Endereço de coleta<input id="mlEnd" autocomplete="street-address" placeholder="Rua, número, bairro"></label>` : ""}
+      <label id="mlEndL" style="display:none"><span id="mlEndT">Endereço de coleta</span><input id="mlEnd" autocomplete="street-address" placeholder="Rua, número, bairro"></label>` : ""}
       <label>Usuário<input id="mlUser" autocomplete="username" autocapitalize="none" required></label>
       <label>Senha<input id="mlSenha" type="password" autocomplete="${cad ? "new-password" : "current-password"}" required></label>
       ${cad ? '<label>Repita a senha<input id="mlSenha2" type="password" autocomplete="new-password" required></label>' : ""}
@@ -410,8 +410,9 @@
       el.querySelectorAll(".tp button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
       el.querySelector("#mlNomeLbl").textContent = tipo === "comercio" ? "Nome do comércio" : "Seu nome";
       el.querySelector("#mlPixL").style.display = tipo === "entregador" ? "" : "none";
-      el.querySelector("#mlSobL").style.display = tipo === "entregador" ? "" : "none";
-      el.querySelector("#mlEndL").style.display = tipo === "comercio" ? "" : "none";
+      el.querySelector("#mlSobL").style.display = tipo !== "comercio" ? "" : "none";
+      el.querySelector("#mlEndL").style.display = tipo !== "entregador" ? "" : "none";
+      el.querySelector("#mlEndT").textContent = tipo === "cliente" ? "Seu endereço (rua, número e bairro)" : "Endereço de coleta";
     });
     f.onsubmit = async (ev) => {
       ev.preventDefault(); er.hidden = true;
@@ -419,14 +420,15 @@
       if (senha.length < 6) { er.hidden = false; er.textContent = "A senha precisa ter pelo menos 6 caracteres."; return; }
       if (cad && senha !== el.querySelector("#mlSenha2").value) { er.hidden = false; er.textContent = "As duas senhas não são iguais. Digite de novo."; return; }
       const v = id => (el.querySelector(id) ? el.querySelector(id).value.trim() : "");
-      const pNome = v("#mlNome").replace(/\s+/g, " "), sNome = tipo === "entregador" ? v("#mlSob").replace(/\s+/g, " ") : "";
-      const dados = cad ? { tipo, nome: (pNome + " " + sNome).trim(), ...(tipo === "entregador" ? { primeiroNome: pNome, sobrenome: sNome } : {}), telefone: v("#mlTel"), pix: tipo === "entregador" ? v("#mlPix") : "", endereco: tipo === "comercio" ? v("#mlEnd") : "" } : null;
+      const pNome = v("#mlNome").replace(/\s+/g, " "), sNome = tipo !== "comercio" ? v("#mlSob").replace(/\s+/g, " ") : "";
+      const dados = cad ? { tipo, nome: (pNome + " " + sNome).trim(), ...(tipo === "entregador" ? { primeiroNome: pNome, sobrenome: sNome } : {}), telefone: v("#mlTel"), pix: tipo === "entregador" ? v("#mlPix") : "", endereco: tipo !== "entregador" ? v("#mlEnd") : "" } : null;
       if (cad) {
         const falta = !pNome ? (tipo === "comercio" ? "Informe o nome do comércio." : "Informe seu nome.")
-          : (tipo === "entregador" && !sNome) ? "Informe seu sobrenome."
+          : (tipo !== "comercio" && !sNome) ? "Informe seu sobrenome."
           : String(dados.telefone).replace(/\D/g, "").length < 10 ? "Informe o telefone com DDD."
           : (tipo === "entregador" && dados.pix.length < 5) ? "Informe sua chave Pix (obrigatória para receber os pagamentos)."
-          : (tipo === "comercio" && !dados.endereco) ? "Informe o endereço de coleta." : "";
+          : (tipo === "comercio" && !dados.endereco) ? "Informe o endereço de coleta."
+          : (tipo === "cliente" && !dados.endereco) ? "Informe seu endereço." : "";
         if (falta) { er.hidden = false; er.textContent = falta; return; }
       }
       const email = user.toLowerCase().replace(/[^a-z0-9._-]/g, "") + "@" + DOMINIO;
