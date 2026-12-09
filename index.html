@@ -5910,12 +5910,32 @@ function capitalizarTexto(t){
 }
 function capitalizarFrase(t){ t=String(t||"").trim(); if(!t || t!==t.toUpperCase()) return t; t=t.toLowerCase(); return t.charAt(0).toUpperCase()+t.slice(1); }
 /* endereço da comanda: SEMPRE a Observação FISCAL; só se ela não tiver endereço, as outras observações; por último o campo Endereço */
+/* endereço lido da comanda: fica só "Rua X 294" (+ apto/bloco/casa se tiver). Telefone, cartão, PBM, autorização,
+   pagamento etc. que vierem grudados saem; o bairro escrito depois do número vai para o campo bairro (se estiver vazio). */
+function limparEnderecoLido(r){
+  let e=String(r.endereco||"").replace(/\s+/g," ").trim(); if(!e) return;
+  // corta no primeiro telefone (8+ dígitos) ou palavra que não é de endereço
+  const corte=e.search(/\(\d{2}\)\s?9?\d{4}-?\d{4}|\b\d{2}\s9?\d{4}-?\d{4}\b|\b9?\d{4}-\d{4}\b|\b\d{8,}\b|\b(tel|telefone|fone|cel|celular|whats|zap|cart[aã]o|pbm|autoriz|pagamento|pago|dinheiro|pix|d[eé]bito|cr[eé]dito|conv[eê]nio|cpf|receita|valor|r\$|troco|obs|cliente|ref(?:er[eê]ncia)?\b)/i);
+  if(corte>0) e=e.slice(0,corte);
+  // rua + número: o primeiro número que não é do nome da rua (ex.: "Rua 15 de Janeiro 120" → 120)
+  const re=/\b(\d+[a-zA-Z]?)\b(?!\s*(?:de|do|da|dos|das)\b)/g; let m, fim=-1;
+  while((m=re.exec(e))){ fim=m.index+m[0].length; break; }
+  if(fim<0){ r.endereco=e.replace(/[\s,;:.-]+$/,""); return; }
+  let rua=e.slice(0,fim), resto=e.slice(fim);
+  const comp=(resto.match(/\b(ap(?:to|artamento)?\.?\s*\d+\w*|bl(?:oco)?\.?\s*\w+|casa\s*\d*\w?|fundos|lote\s*\d+|lt\.?\s*\d+|quadra\s*\d+|qd\.?\s*\d+|sala\s*\d+)/gi)||[]).join(" ");
+  if(!String(r.bairro||"").trim()){
+    const b=bairroNoEndereco(resto) || (resto.match(/\b(?:bairro|b\.)\s*([A-Za-zÀ-ÿ ]{3,30})/i)||[])[1];
+    if(b) r.bairro=String(b).trim();
+  }
+  r.endereco=(rua.replace(/[\s,;:.-]+$/,"").replace(/\s*,?\s*n[º°o.]?\s*(?=\d+[a-zA-Z]?$)/i," ")+(comp?", "+comp:"")).trim();
+}
 function leituraComEnderecoFiscal(sm){
   const json=sm.json.bind(sm);
   return Object.assign(Object.create(sm),{ json:async(prompt,op)=>{ const r=await json(prompt,op);
     if(prompt===PROMPT_COMANDA && r && typeof r==="object"){
       const f=String(r.enderecoFiscal||"").trim(), o=String(r.enderecoObservacoes||"").trim(), c=String(r.enderecoCampo||"").trim();
       if(f) r.endereco=f; else if(o) r.endereco=o; else if(!String(r.endereco||"").trim() && c) r.endereco=c;
+      try{ limparEnderecoLido(r); }catch(e){}
       ["cliente","clienteDoEndereco","endereco","bairro","osDestino"].forEach(k=>{ if(typeof r[k]==="string" && r[k].trim()) r[k]=capitalizarTexto(r[k]); });
       if(typeof r.observacoes==="string") r.observacoes=capitalizarFrase(r.observacoes);
     }
