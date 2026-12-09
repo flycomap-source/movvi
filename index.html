@@ -5237,9 +5237,10 @@ function abrirOrdemEntregas(ent,op){
   // as que já têm número (escolhido antes) continuam com ele; as novas entram sem número
   const montar=()=>{
     const comNum=itens.filter(p=>num(p.ordemEntrega)>0);
-    base=comNum.length?Math.min(...comNum.map(p=>num(p.ordemEntrega)))-1:0;
-    total=base+itens.length; nums={};
-    itens.forEach(p=>{ const n=num(p.ordemEntrega); if(n>base && n<=total && !Object.values(nums).includes(n)) nums[p.id]=n; });
+    // numeração sempre recomeça do 1 com as entregas que ainda estão em aberto (antes continuava 5, 6… e as novas viravam 7, 8)
+    base=0; total=itens.length; nums={};
+    itens.slice().sort((a,b)=>(num(a.ordemEntrega)||999)-(num(b.ordemEntrega)||999)||String(a.criadoEm||"").localeCompare(String(b.criadoEm||"")))
+      .forEach((p,i)=>{ nums[p.id]=i+1; });
     numsCol={}; itens.forEach(p=>{ const c=num(p.ordemColeta); if(c>base && c<=total) numsCol[p.id]=c; });
   };
   let base=0,total=0; montar();
@@ -5580,7 +5581,7 @@ function montarRotaPorFotos(restaurar,op){
       // entrega que já está com ele há mais de 20 min vai para a 1ª posição da rota; depois as outras antigas, depois as novas
       try{ const VINTE=20*60*1000, idade=p=>Date.now()-new Date(p.aceitoEm||p.criadoEm||Date.now()).getTime();
         const velhas=antigas.filter(p=>idade(p)>VINTE).sort((a,b)=>idade(b)-idade(a));
-        if(velhas.length){ const resto=antigas.filter(p=>!velhas.includes(p)).sort(cmpSeq), ordem=[...velhas,...resto,...novasCriadas];
+        if(antigas.length){ const resto=antigas.filter(p=>!velhas.includes(p)).sort(cmpSeq), ordem=[...velhas,...resto,...novasCriadas];
           await gravarOrdemEntregas(ordem,chaveOrdem(ordem),{dono:S.eu}); } }catch(e){ console.warn("ordem da rota",e); }
       rascunhoRotaLimpar();
       fechar(); toast((N>1?"Rota com "+N+" entregas lançada":"Entrega lançada")+". Toque em Coletei quando sair para entregar.");
