@@ -6767,6 +6767,13 @@ function abrirConfirmacao(p,op){
   const pintaTroco=()=>{ [[btDeiTroco,"dei","var(--ok)"],[btSemTroco,"falta","var(--bad)"]].forEach(([b,k,c])=>{ b.style.cssText="flex:1;padding:8px;"+(trocoEscolha===k?"background:"+c+";color:#fff":""); }); };
   btDeiTroco.addEventListener("click",()=>{ trocoEscolha="dei"; pintaTroco(); });
   btSemTroco.addEventListener("click",()=>{ trocoEscolha="falta"; pintaTroco(); });
+  // cartão ou convênio: corrigir o valor da compra (ex.: comércio não mandou o valor e foi lançado R$ 0,01). Só corrige, não avisa a central.
+  const valCorIni=num(p.valorCartao)||num(p.valorNota)||(anunc!=="dinheiro"?num(p.valorAnunciado):0)||0;
+  const fValCor=h("input",{class:"inp num",id:"fValCor",inputmode:"decimal",placeholder:"0,00",value:valCorIni?fmtInput(valCorIni):"",style:"width:130px;flex:none;font-size:18px;font-weight:800;text-align:right"});
+  const blocoCorr=h("div",{class:"painel",style:"gap:4px;padding:10px 14px",hidden:true},
+    h("div",{style:"display:flex;align-items:center;justify-content:space-between;gap:8px"},
+      h("label",{for:"fValCor",style:"font-weight:800;font-size:15px",text:"Valor da compra (R$)"}),fValCor),
+    h("span",{class:"muted",style:"font-size:12px",text:"Se o valor estiver errado (ex.: R$ 0,01), corrija aqui."}));
   const fObsFin=h("textarea",{class:"inp",id:"fObsFin",rows:2,style:"resize:vertical;min-height:52px",placeholder:"Alguma coisa a informar? Ex.: deixei com o porteiro, cliente pagou parte em dinheiro…"});
   const blocoObsFin=h("div",{class:"campo"},h("label",{for:"fObsFin",text:"Observações (opcional)"}),fObsFin);
   const segPag=h("div",{class:"seg",role:"group","aria-label":"Forma de pagamento recebida"},
@@ -6775,7 +6782,8 @@ function abrirConfirmacao(p,op){
     if(typeof atuBotoesDin==="function") try{ atuBotoesDin(); }catch(e){}
     Object.keys(btsPag).forEach(k=>btsPag[k].setAttribute("aria-pressed",String(formaRec===k)));
     campoVal.hidden = formaRec!=="dinheiro" || !!blocoQuanto || (boxMudarPag.hidden && !pagouDin); blocoNota.hidden = formaRec!=="convenio";
-    if(blocoQuanto) blocoQuanto.hidden = formaRec!=="dinheiro"; if(infoValor) infoValor.hidden = formaRec!=="dinheiro";
+    if(blocoQuanto) blocoQuanto.hidden = formaRec!=="dinheiro";
+    blocoCorr.hidden = ehTransf(p) || !(formaRec==="cartao" || formaRec==="convenio"); if(infoValor) infoValor.hidden = formaRec!=="dinheiro";
     const sobra0 = formaRec==="dinheiro" && valPedido>0 ? Math.round((num(fValRec.value)-valPedido)*100)/100 : 0;
     const levouTroco = num(p.trocoPara)>0 && num(fValRec.value)<=num(p.trocoPara)+0.009;
     const sobra = (levouTroco || valorEditado!==null) ? 0 : sobra0;
@@ -6793,7 +6801,7 @@ function abrirConfirmacao(p,op){
   const btMudarPag=h("button",{class:"btn sec full",type:"button"},"Mudar a forma de pagamento");
   btMudarPag.addEventListener("click",()=>{ boxMudarPag.hidden=false; btMudarPag.hidden=true; atPag(); });
   const blocoPag=h("div",{style:"display:flex;flex-direction:column;gap:8px"},
-    infoValor,blocoQuanto,box,boxMudarPag,campoVal,trocoBox,blocoPix,avisoPag,blocoNota);
+    infoValor,blocoQuanto,blocoCorr,box,boxMudarPag,campoVal,trocoBox,blocoPix,avisoPag,blocoNota);
   atPag();
   const ok=h("button",{class:"btn full",type:"button"},"Finalizar entrega");
   let pegouReceita=null, motivoRec="";
@@ -6978,6 +6986,11 @@ function abrirConfirmacao(p,op){
       if(formaRec==="dinheiro") upd.valorDinheiro=valorEditado; else if(formaRec==="cartao") upd.valorCartao=valorEditado; else if(formaRec==="convenio") upd.valorNota=valorEditado;
       (upd.registros||[]).push({quem:quemAltera(),usuario:meuUsuario(),uid:S.uid||"",acao:"Valor recebido alterado de "+fmt(valPedido)+" para "+fmt(valorEditado),em:new Date().toISOString()});
     }
+    // valor da compra corrigido (cartão/convênio): grava o valor certo, sem contar como alteração e sem avisar a central
+    if(!transf && valorEditado===null && (formaRec==="cartao"||formaRec==="convenio") && fValCor.value.trim()){
+      const vc=Math.round(num(fValCor.value)*100)/100, campo=formaRec==="cartao"?"valorCartao":"valorNota", antes=num(p[campo]);
+      if(vc>0){ upd[campo]=vc;
+        if(Math.abs(vc-antes)>0.009) (upd.registros||[]).push({quem:quemAltera(),usuario:meuUsuario(),uid:S.uid||"",acao:"Valor da compra corrigido de "+fmt(antes)+" para "+fmt(vc),em:new Date().toISOString()}); } }
     if(formaRec==="convenio") Object.assign(upd,{notaAssinada:true,notaDevolvida:false});
     if(p.pegarReceita){ if(pegouReceita===true) Object.assign(upd,{receitaRecolhida:true,receitaPendente:false});
       else Object.assign(upd,{receitaRecolhida:false,receitaPendente:true,receitaResolvida:false,receitaMotivo:motivoRec,receitaObs:motivoRec==="buscar"?recObs.value.trim():"",receitaBuscarEm:motivoRec==="buscar"?recObs.value.trim():""}); }
