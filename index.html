@@ -8775,12 +8775,37 @@ function abrirMapaEntregadores(){
   const info=h("span",{class:"muted",style:"font-size:12px",text:""});
   const resumoLoj=h("span",{style:"font-size:12.5px;font-weight:800;color:var(--royal)"});
   const resumoCli=h("span",{style:"font-size:12.5px;font-weight:800;color:#dc2626"});
-  let verTodosHoje=false; try{ verTodosHoje=ls.get("movvi.mapaTodosHoje")==="1"; }catch(e){}
-  const btTodos=h("button",{type:"button",class:"chip",style:"font-size:12.5px;padding:4px 10px"},"");
-  const pintarBtTodos=()=>{ btTodos.textContent=verTodosHoje?"👥 Todos os clientes de hoje ✓":"👥 Ver todos os clientes de hoje"; btTodos.style.background=verTodosHoje?"#dc2626":""; btTodos.style.color=verTodosHoje?"#fff":""; };
-  pintarBtTodos();
-  btTodos.addEventListener("click",()=>{ verTodosHoje=!verTodosHoje; try{ ls.set("movvi.mapaTodosHoje",verTodosHoje?"1":null); }catch(e){} pintarBtTodos(); desenharClientes();
-    if(verTodosHoje && mapa){ setTimeout(()=>{ const ll=Object.values(clis).map(m=>m.getLatLng()); if(ll.length>1) mapa.fitBounds(ll,{padding:[40,40],maxZoom:16}); },1500); } });
+  // 👥 filtro dos clientes no mapa (só a central): em aberto · todos de hoje · ontem · um dia · mês todo
+  let modoCli="abertos"; try{ if(ls.get("movvi.mapaTodosHoje")==="1") modoCli="hoje"; }catch(e){}
+  let pedidosFiltro=null, rotuloFiltro=modoCli==="hoje"?" (todos de hoje)":"", seqFiltro=0;
+  const selCli=h("select",{class:"inp","aria-label":"Quais clientes mostrar no mapa",style:"width:auto;flex:none;font-size:12.5px;padding:4px 8px;min-height:0;height:32px"},
+    h("option",{value:"abertos",text:"👥 Clientes com entrega em aberto"}),h("option",{value:"hoje",text:"👥 Todos os clientes de hoje"}),
+    h("option",{value:"ontem",text:"👥 Clientes de ontem"}),h("option",{value:"dia",text:"👥 Clientes de um dia…"}),h("option",{value:"mes",text:"👥 Clientes do mês…"}));
+  selCli.value=modoCli;
+  const inDia=h("input",{type:"date",class:"inp","aria-label":"Dia",value:somaDias(hoje(),-1),max:hoje(),hidden:true,style:"width:auto;flex:none;font-size:12.5px;padding:4px 8px;height:32px"});
+  const inMes=h("input",{type:"month",class:"inp","aria-label":"Mês",value:hoje().slice(0,7),max:hoje().slice(0,7),hidden:true,style:"width:auto;flex:none;font-size:12.5px;padding:4px 8px;height:32px"});
+  const btTodos=h("span",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center"},selCli,inDia,inMes);
+  const enquadrar=()=>{ if(mapa) setTimeout(()=>{ const ll=Object.values(clis).map(m=>m.getLatLng()); if(ll.length>1) mapa.fitBounds(ll,{padding:[40,40],maxZoom:16}); },1500); };
+  const aplicarFiltroCli=async()=>{
+    modoCli=selCli.value; inDia.hidden=modoCli!=="dia"; inMes.hidden=modoCli!=="mes";
+    try{ ls.set("movvi.mapaTodosHoje",modoCli==="hoje"?"1":null); }catch(e){}
+    if(modoCli==="abertos"||modoCli==="hoje"){ pedidosFiltro=null; rotuloFiltro=modoCli==="hoje"?" (todos de hoje)":""; desenharClientes(); if(modoCli==="hoje") enquadrar(); return; }
+    let de,ate;
+    if(modoCli==="ontem"){ de=ate=somaDias(hoje(),-1); rotuloFiltro=" (ontem)"; }
+    else if(modoCli==="dia"){ if(!inDia.value) return; de=ate=inDia.value; rotuloFiltro=" ("+inDia.value.split("-").reverse().join("/")+")"; }
+    else { if(!inMes.value) return; de=inMes.value+"-01"; ate=inMes.value+"-31"; const [a,m]=inMes.value.split("-"); rotuloFiltro=" ("+m+"/"+a+")"; }
+    const minha=++seqFiltro; resumoCli.textContent="⏳ Buscando os clientes…";
+    try{ const ps=await buscarPeriodo(de,ate); if(minha!==seqFiltro) return;
+      // um bonequinho por endereço (o pedido mais recente daquele endereço)
+      const porEnd=new Map();
+      ps.filter(p=>p.endereco && !ehTransf(p) && !["cancelado","excluido","recusado"].includes(p.status))
+        .sort((a,b)=>String(a.data+(a.criadoEm||"")).localeCompare(String(b.data+(b.criadoEm||""))))
+        .forEach(p=>porEnd.set(slug(p.endereco+" "+(p.bairro||"")),p));
+      pedidosFiltro=[...porEnd.values()];
+    }catch(e){ if(minha===seqFiltro){ pedidosFiltro=[]; toast("Não foi possível buscar os clientes desse período."); } }
+    desenharClientes(); enquadrar();
+  };
+  selCli.addEventListener("change",aplicarFiltroCli); inDia.addEventListener("change",aplicarFiltroCli); inMes.addEventListener("change",aplicarFiltroCli);
   const avisoLocal=h("span",{class:"muted",style:"font-size:11.5px",hidden:true});
   const btVolta=h("button",{class:"ic-btn",type:"button","aria-label":"Voltar",style:"font-size:22px"},"←");
   const jan=h("div",{role:"dialog","data-tela-cheia":"1","data-janela":JSON.stringify(["mapaEntregadores"]),"aria-label":"Mapa dos entregadores",style:"position:fixed;z-index:9995;inset:0;background:var(--card,#fff);display:flex;flex-direction:column;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))"},
@@ -8845,7 +8870,8 @@ function abrirMapaEntregadores(){
   const desenharClientes=()=>{
     if(!mapa) return;
     // 👥 "Todos de hoje" (só a central): mostra o cliente de todos os pedidos do dia, inclusive os já entregues
-    const abertos=(S.pedidosDia||[]).filter(p=>p.endereco && !ehTransf(p) && p.status!=="cancelado" && (verTodosHoje || (!FECHADOS.includes(p.status) && !p.acertado))), vivos=new Set();
+    const verTodosHoje=modoCli==="hoje";
+    const abertos=pedidosFiltro || (S.pedidosDia||[]).filter(p=>p.endereco && !ehTransf(p) && p.status!=="cancelado" && (verTodosHoje || (!FECHADOS.includes(p.status) && !p.acertado))), vivos=new Set();
     abertos.forEach(p=>{
       const loc=cliLoc[p.id];
       if(loc===undefined){ cliLoc[p.id]=null; localDoCliente(p).then(async l=>{
@@ -8858,7 +8884,7 @@ function abrirMapaEntregadores(){
       if(clis[p.id]){ if(!(editandoPos&&editandoPos.id===p.id)){ clis[p.id].setLatLng([loc.lat,loc.lng]).setIcon(iconeCli(p,loc)); } clis[p.id].setPopupContent(popCli(p,loc)); }
       else clis[p.id]=window.L.marker([loc.lat,loc.lng],{icon:iconeCli(p,loc),zIndexOffset:200}).addTo(mapa).bindPopup(popCli(p,loc)); });
     Object.keys(clis).forEach(k=>{ if(!vivos.has(k)){ mapa.removeLayer(clis[k]); delete clis[k]; } });
-    const nCli=Object.keys(clis).length; resumoCli.textContent=nCli?"🧍 "+nCli+(nCli===1?" cliente":" clientes")+" no mapa"+(verTodosHoje?" (todos de hoje)":""):"";
+    const nCli=Object.keys(clis).length; resumoCli.textContent=nCli?"🧍 "+nCli+(nCli===1?" cliente":" clientes")+" no mapa"+rotuloFiltro:(pedidosFiltro?"🧍 Nenhum cliente"+rotuloFiltro:"");
   };
   const buscando={};
   const desenharLojas=()=>{
