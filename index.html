@@ -1265,9 +1265,9 @@ function renderQuem(){
     b.setAttribute("aria-label",rot); b.title=rot; b.style.padding="7px 10px"; return;
   }
   b.removeAttribute("aria-label"); b.style.padding="";
-  b.textContent = (S.modo==="entregador"||comercio()||S.modo==="cliente") ? S.euNome : S.modo==="carregando" ? "Carregando…" : "Sem acesso";
+  b.textContent = (S.modo==="entregador"||comercio()||S.modo==="cliente") ? S.euNome : S.modo==="carregando" ? "Carregando…" : "↩ Sair";
 }
-$("#btnQuem").addEventListener("click",()=>{ if(central()) abrirMenuCentral(); else if(comercio()||S.modo==="entregador") abrirConta(); else if(S.modo==="cliente") abrirContaCliente(); });
+$("#btnQuem").addEventListener("click",()=>{ if(central()) abrirMenuCentral(); else if(comercio()||S.modo==="entregador") abrirConta(); else if(S.modo==="cliente") abrirContaCliente(); else if(window.movviSair && (S.modo==="semacesso"||S.modo==="desativado")) mostrarPagina("Minha conta",S.euNome||window.movviUsuario||"",[h("button",{class:"btn sec full",type:"button",style:"color:var(--bad)",onclick:()=>window.movviSair()},"↩ Sair e voltar para a tela inicial"),h("button",{class:"btn sec full",type:"button",onclick:()=>irPara("acesso")},"Voltar")]); });
 /* central só de pedidos (entregador com permissão): ver, editar, trocar entregador e acompanhar */
 function abrirMenuCentralPedidos(){
   const item=(icone,titulo,desc,acao)=>{ const b=h("button",{class:"btn sec full",type:"button",style:"justify-content:flex-start;text-align:left;gap:12px;padding:12px 14px"},
@@ -1947,6 +1947,11 @@ async function abrirContasAcesso(){
 (function(){ const l=$("#acessoLogo"); l.append(icone(56)); })();
 function renderAcesso(){
   const tit=$("#acessoTit"), txt=$("#acessoTxt"), form=$("#acessoForm");
+  // botão de sair na tela de quem ainda não tem acesso (volta para a tela de login)
+  let bs=$("#acSair");
+  if(!bs && window.movviSair){ bs=h("button",{class:"btn sec full",type:"button",id:"acSair",style:"margin-top:14px"},"↩ Sair e voltar para a tela inicial");
+    bs.addEventListener("click",()=>{ bs.disabled=true; bs.textContent="Saindo…"; window.movviSair(); }); $("#v-acesso").append(bs); }
+  if(bs) bs.hidden=S.modo==="carregando";
   if(S.modo==="carregando"){ tit.textContent="Bem-vindo à Movvi+"; txt.textContent="Carregando…"; form.hidden=true; return; }
   if(S.modo==="desativado"){ tit.textContent="Acesso desativado"; txt.textContent="Seu acesso foi desativado pela central. Fale com a central se for engano."; form.hidden=true; return; }
   if(S.minhaSol){
