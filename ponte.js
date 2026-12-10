@@ -381,16 +381,39 @@
   #movviLogin .tp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#EEF0F8;border-radius:12px;padding:4px}
   #movviLogin .tp button{border:0;border-radius:9px;padding:10px;font:800 15px "Nunito",system-ui,sans-serif;background:transparent;color:#5F6285;cursor:pointer}
   #movviLogin .tp button[aria-pressed="true"]{background:#004AAD;color:#fff}
-  #movviLogin form{max-height:calc(100vh - 32px);overflow:auto}`;
+  #movviLogin form{max-height:calc(100vh - 32px);overflow:auto}
+  #movviLogin .so{display:flex;align-items:center;justify-content:center;gap:10px;border:1.5px solid #D5D8E6;background:#fff;color:#14152E;font-weight:800;font-size:16px;border-radius:12px;padding:12px;cursor:pointer}
+  #movviLogin .so.ap{background:#000;color:#fff;border-color:#000}
+  #movviLogin .ou{display:flex;align-items:center;gap:10px;color:#8A8DA8;font-size:12px;font-weight:700}
+  #movviLogin .ou:before,#movviLogin .ou:after{content:"";flex:1;border-top:1px solid #E3E5F0}`;
+  // entrar com Google / Apple: os botões só aparecem quando o provedor está ligado no Supabase
+  let provedores = null;
+  const carregarProvedores = () => provedores || (provedores = fetch(SUPABASE_URL + "/auth/v1/settings", { headers: { apikey: SUPABASE_KEY } })
+    .then(r => r.json()).then(j => (j && j.external) || {}).catch(() => ({})));
+  const G_SVG = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+  const A_SVG = '<svg width="18" height="20" viewBox="0 0 384 512" aria-hidden="true"><path fill="#fff" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>';
+  async function entrarCom(prov) {
+    const { error } = await sb.auth.signInWithOAuth({ provider: prov, options: { redirectTo: location.origin + location.pathname, queryParams: prov === "google" ? { prompt: "select_account" } : undefined } });
+    if (error) telaLogin("entrar", "Não foi possível entrar com " + (prov === "google" ? "Google" : "Apple") + ": " + error.message);
+  }
   function telaLogin(modo, msg) {
     let el = document.getElementById("movviLogin");
     if (!el) { const st = document.createElement("style"); st.textContent = css; document.head.append(st); el = document.createElement("div"); el.id = "movviLogin"; document.body.append(el); }
     // tela inicial = login; "Criar minha conta" = cadastro de cliente (Busca aí);
     // "Quer se tornar parceiro?" = cadastro de entregador ou comércio
-    const parceiro = modo === "parceiro", cad = modo === "cadastrar" || parceiro;
+    // "completar"/"completarParceiro" = entrou com Google/Apple e ainda falta o cadastro (sem usuário e senha)
+    const completa = modo === "completar" || modo === "completarParceiro";
+    const parceiro = modo === "parceiro" || modo === "completarParceiro", cad = modo === "cadastrar" || parceiro || completa;
+    const social = !completa && (modo === "entrar" || modo === "cadastrar");
+    const metaS = completa && sessao ? (sessao.user.user_metadata || {}) : {};
     el.innerHTML = `<form autocomplete="on">
       <div class="lg">MOVVi<i>+</i></div>
-      <p class="mt">${parceiro ? "Seja parceiro da Movvi+: escolha se você é entregador ou comércio. Depois a central libera você." : cad ? "Crie sua conta para pedir buscas e entregas. Depois a central libera você." : "Entre com seu usuário e senha."}</p>
+      ${completa ? `<p class="mt"><b>${String(sessao && sessao.user.email || "").replace(/</g, "")}</b><br>Falta pouco: complete seu cadastro. Depois a central libera você.</p>` : ""}
+      ${completa ? "" : `<p class="mt">${parceiro ? "Seja parceiro da Movvi+: escolha se você é entregador ou comércio. Depois a central libera você." : cad ? "Crie sua conta para pedir buscas e entregas. Depois a central libera você." : "Entre na sua conta."}</p>`}
+      ${social ? `<div id="mlSocial" style="display:none;flex-direction:column;gap:10px">
+        <button class="so" type="button" id="mlGoogle" style="display:none">${G_SVG}<span>Continuar com Google</span></button>
+        <button class="so ap" type="button" id="mlApple" style="display:none">${A_SVG}<span>Continuar com Apple</span></button>
+        <div class="ou">ou ${cad ? "crie com usuário e senha" : "entre com usuário e senha"}</div></div>` : ""}
       ${parceiro ? `<div class="tp" role="group" aria-label="Você é" style="grid-template-columns:1fr 1fr"><button type="button" data-t="entregador" aria-pressed="true">Entregador</button><button type="button" data-t="comercio" aria-pressed="false">Comércio</button></div>` : ""}
       ${cad ? `
       <label><span id="mlNomeLbl">Seu nome</span><input id="mlNome" autocomplete="given-name" required></label>
@@ -404,19 +427,33 @@
         <label>Bairro<input id="mlBai" autocomplete="address-level3" placeholder="Ex.: Centro"></label>
         <label>Observação / referência (opcional)<input id="mlRef" autocomplete="off" placeholder="Ex.: casa azul, perto da padaria, apto 201"></label>
       </div>` : ""}
-      <label>Usuário<input id="mlUser" autocomplete="username" autocapitalize="none" required></label>
+      ${completa ? "" : `<label>Usuário<input id="mlUser" autocomplete="username" autocapitalize="none" required></label>
       <label>Senha<input id="mlSenha" type="password" autocomplete="${cad ? "new-password" : "current-password"}" required></label>
-      ${cad ? '<label>Repita a senha<input id="mlSenha2" type="password" autocomplete="new-password" required></label>' : ""}
+      ${cad ? '<label>Repita a senha<input id="mlSenha2" type="password" autocomplete="new-password" required></label>' : ""}`}
       <div class="er" id="mlErro" hidden></div>
-      <button class="bt" type="submit">${cad ? "Criar acesso" : "Entrar"}</button>
-      <button class="tr" type="button" id="mlTroca">${cad ? "Já tenho acesso — entrar" : "Primeira vez? Criar minha conta"}</button>
+      <button class="bt" type="submit">${completa ? "Concluir cadastro" : cad ? "Criar acesso" : "Entrar"}</button>
+      <button class="tr" type="button" id="mlTroca">${completa ? "Sair e usar outra conta" : cad ? "Já tenho acesso — entrar" : "Primeira vez? Criar minha conta"}</button>
       ${cad ? "" : '<p class="mt">Esqueceu a senha? Peça à central para redefinir.</p>'}
-      ${parceiro ? "" : '<hr><button class="pc" type="button" id="mlParceiro">🤝 Quer se tornar parceiro?</button><p class="mt">Para entregadores e comércios.</p>'}
+      ${parceiro ? (completa ? '<button class="tr" type="button" id="mlCliente">Sou cliente</button>' : "") : '<hr><button class="pc" type="button" id="mlParceiro">🤝 Quer se tornar parceiro?</button><p class="mt">Para entregadores e comércios.</p>'}
     </form>`;
     const f = el.querySelector("form"), er = el.querySelector("#mlErro");
     if (msg) { er.hidden = false; er.textContent = msg; }
-    el.querySelector("#mlTroca").onclick = () => telaLogin(cad ? "entrar" : "cadastrar");
-    const bp = el.querySelector("#mlParceiro"); if (bp) bp.onclick = () => telaLogin("parceiro");
+    el.querySelector("#mlTroca").onclick = completa ? () => window.movviSair() : () => telaLogin(cad ? "entrar" : "cadastrar");
+    const bp = el.querySelector("#mlParceiro"); if (bp) bp.onclick = () => telaLogin(completa ? "completarParceiro" : "parceiro");
+    const bc = el.querySelector("#mlCliente"); if (bc) bc.onclick = () => telaLogin("completar");
+    if (social) carregarProvedores().then(ex => {
+      const g = !!ex.google, a = !!ex.apple, box = el.querySelector("#mlSocial"); if (!box) return;
+      el.querySelector("#mlGoogle").style.display = g ? "" : "none"; el.querySelector("#mlApple").style.display = a ? "" : "none";
+      box.style.display = g || a ? "flex" : "none";
+    });
+    const bg = el.querySelector("#mlGoogle"); if (bg) bg.onclick = () => entrarCom("google");
+    const ba = el.querySelector("#mlApple"); if (ba) ba.onclick = () => entrarCom("apple");
+    if (completa) {   // já preenche o que veio do Google/Apple
+      const nomeC = String(metaS.full_name || metaS.name || "").trim().split(/\s+/);
+      const set = (id, v) => { const i = el.querySelector(id); if (i && v) i.value = v; };
+      set("#mlNome", metaS.given_name || nomeC[0] || ""); set("#mlSob", metaS.family_name || nomeC.slice(1).join(" ") || "");
+      set("#mlTel", metaS.phone || "");
+    }
     let tipo = parceiro ? "entregador" : "cliente";
     const aplicaTipo = () => {
       el.querySelector("#mlNomeLbl").textContent = tipo === "comercio" ? "Nome do comércio" : "Seu nome";
@@ -434,7 +471,7 @@
     });
     f.onsubmit = async (ev) => {
       ev.preventDefault(); er.hidden = true;
-      const user = el.querySelector("#mlUser").value.trim(), senha = el.querySelector("#mlSenha").value;
+      const user = completa ? "" : el.querySelector("#mlUser").value.trim(), senha = completa ? "123456" : el.querySelector("#mlSenha").value;
       if (senha.length < 6) { er.hidden = false; er.textContent = "A senha precisa ter pelo menos 6 caracteres."; return; }
       if (cad && senha !== el.querySelector("#mlSenha2").value) { er.hidden = false; er.textContent = "As duas senhas não são iguais. Digite de novo."; return; }
       const v = id => (el.querySelector(id) ? el.querySelector(id).value.trim() : "");
@@ -451,6 +488,14 @@
           : (tipo === "cliente" && !dados.numero) ? "Informe o número da casa (se não tiver, coloque S/N)."
           : (tipo === "cliente" && !dados.bairro) ? "Informe o bairro." : "";
         if (falta) { er.hidden = false; er.textContent = falta; return; }
+      }
+      if (completa) {
+        const bt = f.querySelector(".bt"); bt.disabled = true; bt.textContent = "Aguarde…";
+        const usuario = String(sessao.user.email || "").toLowerCase();
+        const { error } = await sb.auth.updateUser({ data: { ...dados, usuario } });
+        if (error) { bt.disabled = false; bt.textContent = "Concluir cadastro"; er.hidden = false; er.textContent = "Não foi possível: " + error.message; return; }
+        await sb.auth.refreshSession().catch(() => {});
+        await entrar(); return;
       }
       const email = user.toLowerCase().replace(/[^a-z0-9._-]/g, "") + "@" + DOMINIO;
       const bt = f.querySelector(".bt"); bt.disabled = true; bt.textContent = "Aguarde…";
@@ -471,12 +516,15 @@
     if (!session) { telaLogin("entrar"); return; }
     sessao = session;
     const meta = session.user.user_metadata || {};
+
     window.movviUsuario = meta.usuario || String(session.user.email || "").replace("@" + DOMINIO, "");
     // dados que a pessoa preencheu ao criar a conta (a central vê no cadastro dela)
     window.movviConta = { email: session.user.email || "", criadaEm: session.user.created_at || "", nome: meta.nome || "", primeiroNome: meta.primeiroNome || "", sobrenome: meta.sobrenome || "", telefone: meta.telefone || "", pix: meta.pix || "", endereco: meta.endereco || "", bairro: meta.bairro || "", referencia: meta.referencia || "", tipo: meta.tipo || "" };
     if (meta.tipo) window.movviCadastro = { tipo: meta.tipo, nome: meta.nome || "", telefone: meta.telefone || "", pix: meta.pix || "", endereco: meta.endereco || "", bairro: meta.bairro || "", referencia: meta.referencia || "" };
     const { data: p }= await sb.from("perfis").select("papel,nome,ativo").eq("id", session.user.id).maybeSingle();
     perfil = p || { papel: "pendente" };
+    // entrou com Google/Apple pela primeira vez: falta o cadastro (o e-mail vira o usuário)
+    if (!meta.tipo && perfil.papel === "pendente" && !String(session.user.email || "").endsWith("@" + DOMINIO)) { telaLogin("completar"); return; }
     const el = document.getElementById("movviLogin"); if (el) el.remove();
     liberar();
   }
