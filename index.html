@@ -10133,19 +10133,53 @@ function abrirPedidoBusca(){
     }catch(e){ ok.disabled=false; ok.textContent="Continuar para o Pix da taxa"; erro("Não foi possível enviar ("+(e&&e.code||"erro")+"). Tente de novo."); }
   });
 }
+/* Pix copia e cola (BR Code) com o valor da taxa + QR code na cor da Movvi+ com o ícone no meio */
+const PIX_CHAVE_PADRAO="61296726000108", PIX_NOME_PADRAO="LOGISTICA MOVVI LTDA", PIX_CIDADE="UNAI";
+function pixPayload(chave,nome,cidade,valor,txid){
+  const lim=(t,n)=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9 .\-]/g,"").toUpperCase().trim().slice(0,n);
+  const f=(id,v)=>id+String(v.length).padStart(2,"0")+v;
+  let k=String(chave||"").trim(); if(/^[\d.\/\- ]+$/.test(k) && k.replace(/\D/g,"").length>=11 && !/^\+/.test(k) && !k.includes("@")) k=k.replace(/\D/g,"");
+  const tx=(String(txid||"").replace(/[^A-Za-z0-9]/g,"").slice(0,25))||"***";
+  let s=f("00","01")+f("26",f("00","br.gov.bcb.pix")+f("01",k))+f("52","0000")+f("53","986")
+    +(num(valor)>0?f("54",num(valor).toFixed(2)):"")+f("58","BR")+f("59",lim(nome,25)||"MOVVI MAIS")+f("60",lim(cidade,15)||"UNAI")+f("62",f("05",tx))+"6304";
+  let crc=0xFFFF; for(let i=0;i<s.length;i++){ crc^=s.charCodeAt(i)<<8; for(let j=0;j<8;j++) crc=(crc&0x8000)?((crc<<1)^0x1021)&0xFFFF:(crc<<1)&0xFFFF; }
+  return s+crc.toString(16).toUpperCase().padStart(4,"0");
+}
+let _libQr=null;
+function carregarLibQr(){ if(window.qrcode) return Promise.resolve(); if(_libQr) return _libQr;
+  _libQr=new Promise((ok,erro)=>{ const sc=document.createElement("script"); sc.src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"; sc.onload=ok; sc.onerror=()=>{ _libQr=null; erro(new Error("qr")); }; document.head.append(sc); });
+  return _libQr; }
+async function desenharQrPix(texto,tam=280){
+  await carregarLibQr();
+  const q=window.qrcode(0,"H"); q.addData(texto); q.make();
+  const n=q.getModuleCount(), m=4, cel=Math.floor(tam/(n+m*2)), lado=cel*(n+m*2);
+  const cv=document.createElement("canvas"); cv.width=cv.height=lado; cv.style.cssText="width:"+Math.min(lado,280)+"px;max-width:100%;align-self:center;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.15)";
+  const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,lado,lado); g.fillStyle="#004AAD";
+  for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(q.isDark(r,c)) g.fillRect((c+m)*cel,(r+m)*cel,cel,cel);
+  try{ const img=await new Promise((ok,er)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=er; i.src="icone-192.png"; });
+    const L=Math.round(lado*0.22), x=(lado-L)/2, pad=Math.round(L*0.12);
+    g.fillStyle="#fff"; g.beginPath(); (g.roundRect?g.roundRect(x-pad,x-pad,L+pad*2,L+pad*2,pad*1.5):g.rect(x-pad,x-pad,L+pad*2,L+pad*2)); g.fill();
+    g.drawImage(img,x,x,L,L); }catch(e){}
+  return cv;
+}
 function abrirPixBusca(p){
-  const c=S.buscaCfg||{}, chave=String(c.pixChave||"").trim();
-  const btCop=h("button",{class:"btn sec full",type:"button"},"📋 Copiar a chave Pix");
+  const c=S.buscaCfg||{}, chave=String(c.pixChave||"").trim()||PIX_CHAVE_PADRAO;
+  const copiaCola=pixPayload(chave,c.pixNome||PIX_NOME_PADRAO,PIX_CIDADE,p.taxaCobrada,"BUSCA"+(p.numero||String(p.id||"").slice(0,12)));
+  const boxQr=h("div",{style:"display:flex;justify-content:center;min-height:60px"},h("span",{class:"muted",text:"Gerando o QR code…"}));
+  desenharQrPix(copiaCola).then(cv=>boxQr.replaceChildren(cv)).catch(()=>{ boxQr.replaceChildren(c.qrUrl?h("img",{src:c.qrUrl,alt:"QR code Pix",style:"width:240px;max-width:100%;border-radius:12px;background:#fff;padding:8px"}):h("span",{class:"muted",text:"Não deu para mostrar o QR code. Use o Pix copia e cola."})); });
+  const btCC=h("button",{class:"btn full",type:"button"},"📋 Copiar o Pix copia e cola");
+  btCC.addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(copiaCola); toast("Pix copia e cola copiado. Cole no app do seu banco."); }catch(e){ prompt("Copie o código Pix:",copiaCola); } });
+  const btCop=h("button",{class:"btn sec full",type:"button"},"Copiar só a chave Pix");
   btCop.addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(chave); toast("Chave Pix copiada"); }catch(e){ toast(chave); } });
   const ja=h("button",{class:"btn full",type:"button"},p.buscaPixAvisado?"Já avisei que paguei ✓":"✅ Já paguei a taxa");
   const fechar=abrirSheet("Pagar a taxa por Pix",[
     h("div",{class:"painel",style:"align-items:center;gap:4px;text-align:center"},
       h("span",{class:"muted",text:"Valor da taxa"}),h("b",{class:"num",style:"font-size:30px",text:fmt(p.taxaCobrada)})),
-    c.qrUrl?h("img",{src:c.qrUrl,alt:"QR code Pix da central",style:"width:240px;max-width:100%;align-self:center;border-radius:12px;background:#fff;padding:8px"}):null,
+    boxQr, btCC,
     chave?h("div",{class:"painel",style:"gap:4px"},h("span",{class:"muted",style:"font-size:13px",text:"Chave Pix"+(c.pixNome?" · "+c.pixNome:"")}),h("b",{class:"num",style:"word-break:break-all",text:chave})):
       (!c.qrUrl?h("div",{class:"aviso",text:"A central ainda não cadastrou a chave Pix. Fale com a central."}):null),
     chave?btCop:null,
-    h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Depois de pagar, toque em “Já paguei”. Quando a central confirmar o Pix, o pedido vai para os entregadores."}),
+    h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Leia o QR code ou use o “copia e cola” no app do banco: o valor da taxa já vai preenchido. Depois de pagar, toque em “Já paguei”. Quando a central confirmar o Pix, o pedido vai para os entregadores."}),
     ja]);
   ja.addEventListener("click",async()=>{ ja.disabled=true;
     try{ await comRetry(()=>S.db.doc(p._path).update({buscaPixAvisado:true,buscaPixAvisadoEm:new Date().toISOString()})); toast("Avisamos a central. Assim que confirmar, seu pedido sai."); fechar(); }
@@ -10213,8 +10247,8 @@ function botaoPixBusca(p,mini){
 }
 function abrirBuscaConfig(){
   const c=S.buscaCfg||{};
-  const fChave=h("input",{class:"inp",id:"bcChave",value:c.pixChave||"",autocomplete:"off",placeholder:"CPF/CNPJ, telefone, e-mail ou chave aleatória"});
-  const fNome=h("input",{class:"inp",id:"bcNome",value:c.pixNome||"",placeholder:"Nome de quem recebe"});
+  const fChave=h("input",{class:"inp",id:"bcChave",value:c.pixChave||"",autocomplete:"off",placeholder:"Vazio = CNPJ "+PIX_CHAVE_PADRAO});
+  const fNome=h("input",{class:"inp",id:"bcNome",value:c.pixNome||"",placeholder:"Vazio = Logística Movvi+ Ltda"});
   const fWhats=h("input",{class:"inp",id:"bcWhats",type:"tel",inputmode:"tel",value:c.whats||"",placeholder:"(38) 99999-9999"});
   const fTaxa=h("input",{class:"inp num",id:"bcTaxa",inputmode:"decimal",value:num(c.taxaFixa)?fmtInput(num(c.taxaFixa)):"",placeholder:"Vazio = tabela de bairros"});
   let qrUrl=c.qrUrl||"";
