@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}@keyframes bolhaEntra{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
-</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=17"></script></head><body>
+</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=18"></script></head><body>
 
 <title>Movvi+ Entregas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1973,7 +1973,7 @@ function renderAcesso(){
   const chCad="movvi.cadEnviado."+(S.uid||"");
   if(cad && cad.tipo && S.db && S.uid && S.modo==="semacesso" && !S.cadEnviado && !ls.get(chCad)){
     S.cadEnviado=true; ls.set(chCad,"1");
-    S.db.doc("solicitacoes/"+S.uid).set({nome:cad.nome||"",tipo:cad.tipo,endereco:(cad.tipo==="comercio"||cad.tipo==="cliente")?(cad.endereco||""):"",telefone:cad.telefone||"",pix:cad.tipo==="entregador"?(cad.pix||""):"",
+    S.db.doc("solicitacoes/"+S.uid).set({nome:cad.nome||"",tipo:cad.tipo,endereco:(cad.tipo==="comercio"||cad.tipo==="cliente")?(cad.endereco||""):"",...(cad.tipo==="cliente"?{bairro:cad.bairro||"",referencia:cad.referencia||""}:{}),telefone:cad.telefone||"",pix:cad.tipo==="entregador"?(cad.pix||""):"",
       ...(S.meuUsuario?{usuario:S.meuUsuario}:{}),criadoEm:new Date().toISOString()}).catch(()=>{ S.cadEnviado=false; });
     tit.textContent="Pedido enviado"; txt.textContent="Olá, "+(cad.nome||"")+". A central já recebeu seu cadastro. Assim que liberar, o app abre para você."; form.hidden=true; return;
   }
@@ -10082,6 +10082,7 @@ function abrirPedidoBusca(){
   const fEnd=h("input",{class:"inp",id:"bEnd",value:vc.endereco||"",placeholder:"Rua, número, complemento"});
   const fBai=h("input",{class:"inp",id:"bBai",value:vc.bairro||"",placeholder:"Bairro"});
   const fTel=h("input",{class:"inp",id:"bTel",type:"tel",inputmode:"tel",value:vc.telefone||"",placeholder:"(38) 99999-9999"});
+  const fRef=h("input",{class:"inp",id:"bRef",value:vc.referencia||"",placeholder:"Ex.: casa azul, apto 201 (opcional)"});
   const fObs=h("textarea",{class:"inp",id:"bObs",rows:2,placeholder:"Alguma informação para o entregador? (opcional)"});
   const chkPago=h("input",{type:"checkbox",id:"bPago"});
   const txTaxa=h("b",{class:"num",style:"font-size:22px"});
@@ -10099,8 +10100,9 @@ function abrirPedidoBusca(){
       h("span",null,h("b",{text:"A compra já está paga"}),h("div",{class:"muted",style:"font-size:13px",text:"Por enquanto o "+BUSCA_NOME+" só busca pedidos já pagos na loja."}))),
     h("h3",{style:"margin:6px 0 0",text:"Entregar para você"}),
     campo("bEnd","Endereço",fEnd), campo("bBai","Bairro",(()=>{ try{ return comListaBairros(fBai); }catch(e){ return fBai; } })()),
+    campo("bRef","Referência do endereço",fRef),
     campo("bTel","Telefone / WhatsApp",fTel),
-    campo("bObs","Observação",fObs),
+    campo("bObs","Observação para o entregador",fObs),
     h("div",{class:"painel",style:"flex-direction:row;justify-content:space-between;align-items:center"},h("span",{style:"font-weight:800",text:"Taxa da entrega (Pix)"}),txTaxa),
     msg, ok]);
   ok.addEventListener("click",async()=>{
@@ -10120,15 +10122,15 @@ function abrirPedidoBusca(){
       coletaEmpresa:loja.nome,coletaEndereco:loja.endereco||"",coletaBairro:"",coletaNoCliente:false,
       cliente:vc.nome||S.euNome||"",telefone:fTel.value.trim(),endereco:fEnd.value.trim(),bairro:fBai.value.trim(),
       pagamento:"pix",valorDinheiro:0,valorCartao:0,valorNota:0,trocoPara:0,pegarReceita:false,produtosReceita:[],
-      buscaOque:oque,buscaNomeCompra:nc,obs:"🛍 Busca aí: "+oque+(nc?" · compra no nome de "+nc:"")+(fObs.value.trim()?" · "+fObs.value.trim():""),
+      buscaOque:oque,buscaNomeCompra:nc,obs:"🛍 Busca aí: "+oque+(nc?" · compra no nome de "+nc:"")+(fRef.value.trim()?" · Ref.: "+fRef.value.trim():"")+(fObs.value.trim()?" · "+fObs.value.trim():""),referencia:fRef.value.trim(),
       taxaCobrada:taxaBusca(fBai.value.trim()),buscaPixAvisado:false,buscaPixOk:false,
       status:"solicitado",acertado:false,criadoEm:agora,criadoPor:S.uid||"",
       registros:[{quem:"Cliente",usuario:S.meuUsuario||"",nome:vc.nome||S.euNome||"",uid:S.uid||"",acao:"Pedido feito pelo "+BUSCA_NOME,em:agora}]};
     try{
       const ref=await comRetry(()=>S.db.collection("lojas/"+S.uid+"/pedidos").add(d));
       // guarda o endereço como padrão do cliente para a próxima vez
-      if(!vc.endereco||vc.endereco!==d.endereco||vc.bairro!==d.bairro) S.db.doc("buscaPerfil/"+S.uid).set({endereco:d.endereco,bairro:d.bairro,telefone:d.telefone,em:agora}).catch(()=>{});
-      Object.assign(S.euCli,{endereco:d.endereco,bairro:d.bairro,telefone:d.telefone});
+      if(!vc.endereco||vc.endereco!==d.endereco||vc.bairro!==d.bairro||(vc.referencia||"")!==d.referencia) S.db.doc("buscaPerfil/"+S.uid).set({endereco:d.endereco,bairro:d.bairro,telefone:d.telefone,referencia:d.referencia,em:agora}).catch(()=>{});
+      Object.assign(S.euCli,{endereco:d.endereco,bairro:d.bairro,telefone:d.telefone,referencia:d.referencia});
       fechar(); abrirPixBusca({id:ref.id,_path:"lojas/"+S.uid+"/pedidos/"+ref.id,...d});
     }catch(e){ ok.disabled=false; ok.textContent="Continuar para o Pix da taxa"; erro("Não foi possível enviar ("+(e&&e.code||"erro")+"). Tente de novo."); }
   });
@@ -10199,13 +10201,14 @@ function cartaoSolCliente(sol){
   const tel=h("input",{class:"inp",id:"solct-"+sol.id,type:"tel",inputmode:"tel",value:sol.telefone||""});
   const end=h("input",{class:"inp",id:"solce-"+sol.id,value:sol.endereco||"",placeholder:"Endereço de entrega"});
   const bai=h("input",{class:"inp",id:"solcb-"+sol.id,value:sol.bairro||bairroNoEndereco(sol.endereco||"")||"",placeholder:"Bairro"});
+  const ref=h("input",{class:"inp",id:"solcr-"+sol.id,value:sol.referencia||"",placeholder:"Referência (opcional)"});
   const lib=h("button",{class:"btn",type:"button"},"Liberar cliente");
   const rec=h("button",{class:"btn sec",type:"button"},"Recusar");
   lib.addEventListener("click",async()=>{
     if(!nome.value.trim()){ toast("Informe o nome."); return; }
     lib.disabled=true; lib.textContent="Liberando…";
     try{ const uid=sol.id;
-      await comRetry(()=>S.db.doc("vinculos/"+uid).set({tipo:"cliente",nome:nome.value.trim(),telefone:tel.value.trim(),endereco:end.value.trim(),bairro:bai.value.trim(),ativo:true,liberadoEm:new Date().toISOString()}));
+      await comRetry(()=>S.db.doc("vinculos/"+uid).set({tipo:"cliente",nome:nome.value.trim(),telefone:tel.value.trim(),endereco:end.value.trim(),bairro:bai.value.trim(),referencia:ref.value.trim(),ativo:true,liberadoEm:new Date().toISOString()}));
       await comRetry(()=>S.db.doc("solicitacoes/"+uid).delete());
       toast("Cliente liberado no "+BUSCA_NOME+": "+nome.value.trim());
     }catch(e){ lib.disabled=false; lib.textContent="Liberar cliente"; toast("Não foi possível liberar ("+(e&&e.code||"erro")+")."); }
@@ -10217,6 +10220,7 @@ function cartaoSolCliente(sol){
     h("div",{class:"campo"},h("label",{for:"solct-"+sol.id,text:"Telefone / WhatsApp"}),tel),
     h("div",{class:"campo"},h("label",{for:"solce-"+sol.id,text:"Endereço"}),end),
     h("div",{class:"campo"},h("label",{for:"solcb-"+sol.id,text:"Bairro"}),bai),
+    h("div",{class:"campo"},h("label",{for:"solcr-"+sol.id,text:"Observação / referência"}),ref),
     h("div",{style:"display:flex;gap:8px"},lib,rec));
 }
 function ouvirClientesBusca(){
@@ -10892,8 +10896,8 @@ $("#acDe").value=periodo("mes")[0]; $("#acAte").value=hoje();
     db.doc("vinculos/"+S.uid).onSnapshot(s=>{
       const v=s.exists?s.data():null;
       const antes=S.modo;
-      if(v && v.ativo!==false && v.tipo==="cliente"){ S.modo="cliente"; S.euNome=v.nome||"Cliente"; S.euCli={...(S.euCli||{}),nome:v.nome||"",telefone:v.telefone||"",endereco:v.endereco||"",bairro:v.bairro||"",...(S.buscaPerfil||{})};
-        if(!S.subBuscaPerfil) S.subBuscaPerfil=db.doc("buscaPerfil/"+S.uid).onSnapshot(sn=>{ if(sn.exists){ const d=sn.data()||{}; S.buscaPerfil={endereco:d.endereco||"",bairro:d.bairro||"",telefone:d.telefone||""}; Object.assign(S.euCli,S.buscaPerfil); } },()=>{});
+      if(v && v.ativo!==false && v.tipo==="cliente"){ S.modo="cliente"; S.euNome=v.nome||"Cliente"; S.euCli={...(S.euCli||{}),nome:v.nome||"",telefone:v.telefone||"",endereco:v.endereco||"",bairro:v.bairro||"",referencia:v.referencia||"",...(S.buscaPerfil||{})};
+        if(!S.subBuscaPerfil) S.subBuscaPerfil=db.doc("buscaPerfil/"+S.uid).onSnapshot(sn=>{ if(sn.exists){ const d=sn.data()||{}; S.buscaPerfil={endereco:d.endereco||"",bairro:d.bairro||"",telefone:d.telefone||"",...(d.referencia!==undefined?{referencia:d.referencia}:{})}; Object.assign(S.euCli,S.buscaPerfil); } },()=>{});
         ouvirMeusPedidosBusca(); }
       else if(v && v.ativo!==false && v.tipo==="comercio"){ S.modo="comercio"; S.euNome=v.nome||"Comércio"; S.euEndereco=v.endereco||""; S.euTaxa=num(v.taxa??TAXA_PADRAO); S.euCategoria=v.categoria||"farmacia";
         if(!S.subEquipeCom) S.subEquipeCom=db.collection("equipe").onSnapshot(snap=>{ S.equipe=snap.docs.map(d=>({id:d.id,...d.data()})).filter(e=>e.nome).sort(porNome); assinarDia(); },()=>{}); }

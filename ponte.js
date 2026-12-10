@@ -397,7 +397,13 @@
       <label id="mlSobL">Sobrenome<input id="mlSob" autocomplete="family-name"></label>
       <label>Telefone / WhatsApp<input id="mlTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(38) 99999-9999" required></label>
       <label id="mlPixL">Chave Pix (para receber os pagamentos)<input id="mlPix" autocomplete="off" placeholder="CPF, telefone, e-mail ou chave aleatória"></label>
-      <label id="mlEndL" style="display:none"><span id="mlEndT">Endereço de coleta</span><input id="mlEnd" autocomplete="street-address" placeholder="Rua, número, bairro"></label>` : ""}
+      <label id="mlEndL" style="display:none"><span id="mlEndT">Endereço de coleta</span><input id="mlEnd" autocomplete="street-address" placeholder="Rua, número, bairro"></label>
+      <div id="mlCliEnd" style="display:none;flex-direction:column;gap:12px">
+        <label>Rua<input id="mlRua" autocomplete="address-line1" placeholder="Ex.: Rua José do Patrocínio"></label>
+        <label>Número da casa<input id="mlNum" inputmode="numeric" autocomplete="off" placeholder="Ex.: 294"></label>
+        <label>Bairro<input id="mlBai" autocomplete="address-level3" placeholder="Ex.: Centro"></label>
+        <label>Observação / referência (opcional)<input id="mlRef" autocomplete="off" placeholder="Ex.: casa azul, perto da padaria, apto 201"></label>
+      </div>` : ""}
       <label>Usuário<input id="mlUser" autocomplete="username" autocapitalize="none" required></label>
       <label>Senha<input id="mlSenha" type="password" autocomplete="${cad ? "new-password" : "current-password"}" required></label>
       ${cad ? '<label>Repita a senha<input id="mlSenha2" type="password" autocomplete="new-password" required></label>' : ""}
@@ -416,7 +422,8 @@
       el.querySelector("#mlNomeLbl").textContent = tipo === "comercio" ? "Nome do comércio" : "Seu nome";
       el.querySelector("#mlPixL").style.display = tipo === "entregador" ? "" : "none";
       el.querySelector("#mlSobL").style.display = tipo !== "comercio" ? "" : "none";
-      el.querySelector("#mlEndL").style.display = tipo !== "entregador" ? "" : "none";
+      el.querySelector("#mlEndL").style.display = tipo === "comercio" ? "" : "none";
+      el.querySelector("#mlCliEnd").style.display = tipo === "cliente" ? "flex" : "none";
       el.querySelector("#mlEndT").textContent = tipo === "cliente" ? "Seu endereço (rua, número e bairro)" : "Endereço de coleta";
     };
     if (cad) aplicaTipo();
@@ -432,14 +439,17 @@
       if (cad && senha !== el.querySelector("#mlSenha2").value) { er.hidden = false; er.textContent = "As duas senhas não são iguais. Digite de novo."; return; }
       const v = id => (el.querySelector(id) ? el.querySelector(id).value.trim() : "");
       const pNome = v("#mlNome").replace(/\s+/g, " "), sNome = tipo !== "comercio" ? v("#mlSob").replace(/\s+/g, " ") : "";
-      const dados = cad ? { tipo, nome: (pNome + " " + sNome).trim(), ...(tipo === "entregador" ? { primeiroNome: pNome, sobrenome: sNome } : {}), telefone: v("#mlTel"), pix: tipo === "entregador" ? v("#mlPix") : "", endereco: tipo !== "entregador" ? v("#mlEnd") : "" } : null;
+      const dados = cad ? { tipo, nome: (pNome + " " + sNome).trim(), ...(tipo === "entregador" ? { primeiroNome: pNome, sobrenome: sNome } : {}), telefone: v("#mlTel"), pix: tipo === "entregador" ? v("#mlPix") : "", endereco: tipo === "comercio" ? v("#mlEnd") : tipo === "cliente" ? [v("#mlRua"), v("#mlNum")].filter(Boolean).join(", ") : "",
+        ...(tipo === "cliente" ? { rua: v("#mlRua"), numero: v("#mlNum"), bairro: v("#mlBai"), referencia: v("#mlRef") } : {}) } : null;
       if (cad) {
         const falta = !pNome ? (tipo === "comercio" ? "Informe o nome do comércio." : "Informe seu nome.")
           : (tipo !== "comercio" && !sNome) ? "Informe seu sobrenome."
           : String(dados.telefone).replace(/\D/g, "").length < 10 ? "Informe o telefone com DDD."
           : (tipo === "entregador" && dados.pix.length < 5) ? "Informe sua chave Pix (obrigatória para receber os pagamentos)."
           : (tipo === "comercio" && !dados.endereco) ? "Informe o endereço de coleta."
-          : (tipo === "cliente" && !dados.endereco) ? "Informe seu endereço." : "";
+          : (tipo === "cliente" && !dados.rua) ? "Informe o nome da rua."
+          : (tipo === "cliente" && !dados.numero) ? "Informe o número da casa (se não tiver, coloque S/N)."
+          : (tipo === "cliente" && !dados.bairro) ? "Informe o bairro." : "";
         if (falta) { er.hidden = false; er.textContent = falta; return; }
       }
       const email = user.toLowerCase().replace(/[^a-z0-9._-]/g, "") + "@" + DOMINIO;
@@ -463,8 +473,8 @@
     const meta = session.user.user_metadata || {};
     window.movviUsuario = meta.usuario || String(session.user.email || "").replace("@" + DOMINIO, "");
     // dados que a pessoa preencheu ao criar a conta (a central vê no cadastro dela)
-    window.movviConta = { email: session.user.email || "", criadaEm: session.user.created_at || "", nome: meta.nome || "", primeiroNome: meta.primeiroNome || "", sobrenome: meta.sobrenome || "", telefone: meta.telefone || "", pix: meta.pix || "", endereco: meta.endereco || "", tipo: meta.tipo || "" };
-    if (meta.tipo) window.movviCadastro = { tipo: meta.tipo, nome: meta.nome || "", telefone: meta.telefone || "", pix: meta.pix || "", endereco: meta.endereco || "" };
+    window.movviConta = { email: session.user.email || "", criadaEm: session.user.created_at || "", nome: meta.nome || "", primeiroNome: meta.primeiroNome || "", sobrenome: meta.sobrenome || "", telefone: meta.telefone || "", pix: meta.pix || "", endereco: meta.endereco || "", bairro: meta.bairro || "", referencia: meta.referencia || "", tipo: meta.tipo || "" };
+    if (meta.tipo) window.movviCadastro = { tipo: meta.tipo, nome: meta.nome || "", telefone: meta.telefone || "", pix: meta.pix || "", endereco: meta.endereco || "", bairro: meta.bairro || "", referencia: meta.referencia || "" };
     const { data: p }= await sb.from("perfis").select("papel,nome,ativo").eq("id", session.user.id).maybeSingle();
     perfil = p || { papel: "pendente" };
     const el = document.getElementById("movviLogin"); if (el) el.remove();
