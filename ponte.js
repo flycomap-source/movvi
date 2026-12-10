@@ -374,6 +374,8 @@
   #movviLogin .bt{border:0;border-radius:12px;padding:13px;font:800 16px "Nunito",system-ui,sans-serif;background:#F28A1E;color:#1B1100;cursor:pointer}
   #movviLogin .bt:disabled{opacity:.6}
   #movviLogin .tr{border:0;background:none;color:#004AAD;font-weight:700;padding:6px;cursor:pointer}
+  #movviLogin .pc{border:2px solid #F28A1E;background:#FFF6EC;color:#C25E00;font-weight:800;font-size:15px;border-radius:12px;padding:12px;cursor:pointer;margin-top:4px}
+  #movviLogin hr{border:0;border-top:1px solid #E3E5F0;margin:2px 0;width:100%}
   #movviLogin .er{background:#FDE3E1;color:#B42318;border-radius:10px;padding:10px 12px;font-size:14px}
   #movviLogin .mt{color:#5F6285;font-size:13px;text-align:center;margin:0}
   #movviLogin .tp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#EEF0F8;border-radius:12px;padding:4px}
@@ -383,11 +385,14 @@
   function telaLogin(modo, msg) {
     let el = document.getElementById("movviLogin");
     if (!el) { const st = document.createElement("style"); st.textContent = css; document.head.append(st); el = document.createElement("div"); el.id = "movviLogin"; document.body.append(el); }
-    const cad = modo === "cadastrar";
+    // tela inicial = login; "Criar minha conta" = cadastro de cliente (Busca aí);
+    // "Quer se tornar parceiro?" = cadastro de entregador ou comércio
+    const parceiro = modo === "parceiro", cad = modo === "cadastrar" || parceiro;
     el.innerHTML = `<form autocomplete="on">
       <div class="lg">MOVVi<i>+</i></div>
-      <p class="mt">${cad ? "Primeiro acesso: faça seu cadastro. Depois a central libera você." : "Entre com seu usuário e senha."}</p>
-      ${cad ? `<div class="tp" role="group" aria-label="Você é"><button type="button" data-t="entregador" aria-pressed="true">Entregador</button><button type="button" data-t="comercio" aria-pressed="false">Comércio</button><button type="button" data-t="cliente" aria-pressed="false">Cliente</button></div>
+      <p class="mt">${parceiro ? "Seja parceiro da Movvi+: escolha se você é entregador ou comércio. Depois a central libera você." : cad ? "Crie sua conta para pedir buscas e entregas. Depois a central libera você." : "Entre com seu usuário e senha."}</p>
+      ${parceiro ? `<div class="tp" role="group" aria-label="Você é" style="grid-template-columns:1fr 1fr"><button type="button" data-t="entregador" aria-pressed="true">Entregador</button><button type="button" data-t="comercio" aria-pressed="false">Comércio</button></div>` : ""}
+      ${cad ? `
       <label><span id="mlNomeLbl">Seu nome</span><input id="mlNome" autocomplete="given-name" required></label>
       <label id="mlSobL">Sobrenome<input id="mlSob" autocomplete="family-name"></label>
       <label>Telefone / WhatsApp<input id="mlTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(38) 99999-9999" required></label>
@@ -398,21 +403,27 @@
       ${cad ? '<label>Repita a senha<input id="mlSenha2" type="password" autocomplete="new-password" required></label>' : ""}
       <div class="er" id="mlErro" hidden></div>
       <button class="bt" type="submit">${cad ? "Criar acesso" : "Entrar"}</button>
-      <button class="tr" type="button" id="mlTroca">${cad ? "Já tenho acesso — entrar" : "Primeiro acesso? Cadastre-se"}</button>
+      <button class="tr" type="button" id="mlTroca">${cad ? "Já tenho acesso — entrar" : "Primeira vez? Criar minha conta"}</button>
       ${cad ? "" : '<p class="mt">Esqueceu a senha? Peça à central para redefinir.</p>'}
+      ${parceiro ? "" : '<hr><button class="pc" type="button" id="mlParceiro">🤝 Quer se tornar parceiro?</button><p class="mt">Para entregadores e comércios.</p>'}
     </form>`;
     const f = el.querySelector("form"), er = el.querySelector("#mlErro");
     if (msg) { er.hidden = false; er.textContent = msg; }
     el.querySelector("#mlTroca").onclick = () => telaLogin(cad ? "entrar" : "cadastrar");
-    let tipo = "entregador";
-    if (cad) el.querySelectorAll(".tp button").forEach(b => b.onclick = () => {
-      tipo = b.dataset.t;
-      el.querySelectorAll(".tp button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    const bp = el.querySelector("#mlParceiro"); if (bp) bp.onclick = () => telaLogin("parceiro");
+    let tipo = parceiro ? "entregador" : "cliente";
+    const aplicaTipo = () => {
       el.querySelector("#mlNomeLbl").textContent = tipo === "comercio" ? "Nome do comércio" : "Seu nome";
       el.querySelector("#mlPixL").style.display = tipo === "entregador" ? "" : "none";
       el.querySelector("#mlSobL").style.display = tipo !== "comercio" ? "" : "none";
       el.querySelector("#mlEndL").style.display = tipo !== "entregador" ? "" : "none";
       el.querySelector("#mlEndT").textContent = tipo === "cliente" ? "Seu endereço (rua, número e bairro)" : "Endereço de coleta";
+    };
+    if (cad) aplicaTipo();
+    if (parceiro) el.querySelectorAll(".tp button").forEach(b => b.onclick = () => {
+      tipo = b.dataset.t;
+      el.querySelectorAll(".tp button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      aplicaTipo();
     });
     f.onsubmit = async (ev) => {
       ev.preventDefault(); er.hidden = true;
@@ -439,7 +450,7 @@
       if (r.error) {
         bt.disabled = false; bt.textContent = cad ? "Criar acesso" : "Entrar"; er.hidden = false;
         const t = r.error.message || "";
-        er.textContent = /Invalid login/i.test(t) ? "Usuário ou senha incorretos. Se é sua primeira vez neste app, toque em “Primeira vez? Criar acesso” abaixo — a senha do app antigo não vale aqui." : /already registered/i.test(t) ? "Esse usuário já existe. Escolha outro ou entre." : "Não foi possível: " + t;
+        er.textContent = /Invalid login/i.test(t) ? "Usuário ou senha incorretos. Se é sua primeira vez neste app, toque em “Primeira vez? Criar minha conta” (ou “Quer se tornar parceiro?”) abaixo — a senha do app antigo não vale aqui." : /already registered/i.test(t) ? "Esse usuário já existe. Escolha outro ou entre." : "Não foi possível: " + t;
         return;
       }
       await entrar();
