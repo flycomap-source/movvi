@@ -3125,7 +3125,7 @@ function linhaPedido(p,opt){
     faz("taxaEnt",()=>{ const g=partesGanho(p), tot=g.total>0?g.total:g.base;
       return h("span",{class:"c num r",style:"font-weight:800",title:"Taxa "+fmt(g.base)+(g.adic>0?" + adicionais "+fmt(g.adic):"")+(g.bonus>0?" + bônus "+fmt(g.bonus):"")+" = "+fmt(tot),text:tot>0?fmt(tot):"—"}); });
   }else{
-    if(!p.acertado && !entregue && !pedidoMorto(p)) acoes.append(h("button",{class:"mini-bt",type:"button",onclick:e=>{ e.stopPropagation(); abrirPedido(p); }},"Editar"));
+    if(central() && !p.acertado && !entregue && !pedidoMorto(p)) acoes.append(h("button",{class:"mini-bt",type:"button",onclick:e=>{ e.stopPropagation(); abrirPedido(p); }},"Editar"));
     if(entregue && p.fotoId) acoes.append(h("button",{class:"mini-bt",type:"button",onclick:e=>{ e.stopPropagation(); verFoto(p); }},"📷 Foto"));
     if(podeRetornoPago(p)) acoes.append(btRetornoPago(p));
     if(p.obsFinalizacao && !cols.includes("obs")) acoes.append(btObsEnt(p));   // com a coluna Observação visível, o botão fica nela
@@ -3256,7 +3256,7 @@ function cartaoPedidoBase(p){
       if(emRota) acoes.append(h("button",{class:"btn sec",type:"button",title:"Acrescentar mais pedidos nesta rota",onclick:()=>acrescentarPedidosNaRota(p)},"+ Rota"));
       else if(!p.rotaId) acoes.append(h("button",{class:"btn sec",type:"button",title:"Adicionar a uma rota",onclick:()=>escolherRota(p)},"+ Rota"));
     }
-    if(!p.acertado && !entregue && !pedidoMorto(p)) acoes.append(h("button",{class:"btn sec",type:"button",onclick:()=>abrirPedido(p),"aria-label":"Editar pedido"},"Editar"));
+    if(central() && !p.acertado && !entregue && !pedidoMorto(p)) acoes.append(h("button",{class:"btn sec",type:"button",onclick:()=>abrirPedido(p),"aria-label":"Editar pedido"},"Editar"));
     if(podeRetornoPago(p)) acoes.append(btRetornoPago(p,"btn sec"));
     card.append(acoes);
     return card;
