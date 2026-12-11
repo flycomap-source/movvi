@@ -10863,9 +10863,30 @@ function valoresEntregadoresDia(){
 }
 const rotuloDiaRs=()=>S.dia===hoje()?"hoje":S.dia===somaDias(hoje(),-1)?"ontem":diaCurto(S.dia);
 { const bt=h("button",{type:"button",id:"btRsCentral",hidden:true,"aria-label":"Quanto cada entregador fez",title:"Quanto cada entregador fez",style:"font-weight:900;color:var(--ok)"},"R$");
+  // um cartão por entregador: aparece, fica 3 segundos com fogos e some; tocar passa para o próximo
+  let seqRs=0;
   bt.addEventListener("click",e=>{ e.stopPropagation();
-    const l=valoresEntregadoresDia();
-    balaoValores("Entregadores · "+rotuloDiaRs(),l.length?l:[{nome:"Nenhuma entrega finalizada",total:0,qtd:0}],l.length>1?"Total: "+fmt(l.reduce((t,x)=>t+x.total,0))+" · "+l.reduce((t,x)=>t+x.qtd,0)+" entregas":""); });
+    const l=valoresEntregadoresDia(), minha=++seqRs;
+    if(!l.length){ balaoValores("Entregadores · "+rotuloDiaRs(),[{nome:"Nenhuma entrega finalizada",total:0,qtd:0}]); return; }
+    let i=0;
+    const mostra=()=>{
+      if(minha!==seqRs) return;
+      const velho=document.getElementById("balaoRs"); if(velho) velho.remove();
+      if(i>=l.length) return;
+      const g=l[i], pos=i+1; i++;
+      const b=h("div",{id:"balaoRs",role:"status",style:"position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:10001;background:#fff;color:var(--ink,#111);border:2px solid var(--ok);border-radius:18px;padding:14px 20px;box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;align-items:center;gap:14px;cursor:pointer;min-width:240px"},
+        h("div",{style:"display:flex;flex-direction:column;gap:2px;min-width:0"},
+          h("span",{style:"font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis",text:g.nome+" já fez"}),
+          h("b",{class:"num",style:"font-family:var(--f-display);font-size:30px;color:var(--ok);line-height:1.1;white-space:nowrap",text:fmt(g.total)}),
+          h("span",{class:"muted",style:"font-size:12px",text:g.qtd+(g.qtd===1?" entrega ":" entregas ")+rotuloDiaRs()+" · "+pos+" de "+l.length})),
+        h("span",{style:"font-size:44px;line-height:1;animation:foguinho .7s ease-in-out infinite",text:"🔥"}));
+      b.animate&&b.animate([{opacity:0,transform:"translateX(-50%) scale(.8)"},{opacity:1,transform:"translateX(-50%) scale(1)"}],{duration:250});
+      let t=setTimeout(prox,3000);
+      function prox(){ clearTimeout(t); if(!b.isConnected) return; b.remove(); mostra(); }
+      b.addEventListener("click",prox);
+      document.body.append(b); confete(document.body,2000);
+    };
+    mostra(); });
   $("#periodoCentral").append(bt); }
 $("#contRs").addEventListener("click",()=>{
   const feitas=(S.pedidosDia||[]).filter(p=>p.status==="entregue" && p.data===hoje() && (!p.entregadorId||p.entregadorId===S.eu));
