@@ -506,7 +506,7 @@ body .solic-loja .loja{color:var(--ink)}
     </div>
 
     <div style="display:flex;gap:8px;align-items:center">
-      <input class="inp" id="buscaPed" type="search" placeholder="Buscar pedido, cliente, telefone, comércio ou entregador" autocomplete="off" style="flex:1;min-width:0">
+      <input class="inp" id="buscaPed" type="search" placeholder="Buscar pedido, cliente, telefone, comércio, entregador ou valor" autocomplete="off" style="flex:1;min-width:0">
     </div>
     <div id="buscaAntes" hidden></div>
     <div class="chips" id="chipsEntregador" role="group" aria-label="Filtrar por entregador"></div>
@@ -2199,12 +2199,22 @@ function comOferta(p){
   if(o.status==="entregue") return {...p,status:"entregue",entregadorNome:o.entregadorNome||p.entregadorNome,entregueEm:o.entregueEm};
   return p;
 }
-/* busca da tela inicial: número, cliente, telefone, endereço, comércio, entregador */
+/* busca da tela inicial: número, cliente, telefone, endereço, comércio, entregador, valor */
 function casaBusca(p,bruto){
   const q=semAcento(bruto.trim()); if(!q) return true;
   const dig=bruto.replace(/\D/g,"");
   const campos=[p.numero,p.cliente,p.endereco,p.coletaEmpresa,p.obs,p.pedidoComercio,p.entregadorNome,central()?nomeEnt(p.entregadorId):"",PAG[p.pagamento]];
-  return campos.some(x=>semAcento(x).includes(q)) || (dig.length>=3 && (String(p.telefone||"").replace(/\D/g,"").includes(dig)||String(p.numero||"").includes(dig)));
+  return campos.some(x=>semAcento(x).includes(q)) || (dig.length>=3 && (String(p.telefone||"").replace(/\D/g,"").includes(dig)||String(p.numero||"").includes(dig))) || casaValor(p,bruto);
+}
+/* busca por valor: "45,90", "R$ 45,90" ou "45.9" acha o valor exato; "45" acha de R$ 45,00 a R$ 45,99.
+   Confere o valor do pedido (cobrar/cartão/dinheiro/nota/recebido) e a taxa. */
+function casaValor(p,bruto){
+  const t=String(bruto||"").trim().replace(/^r\$\s*/i,"");
+  const m=t.match(/^(\d{1,5})(?:[.,](\d{1,2}))?$/); if(!m) return false;
+  const alvo=Number(m[1]+(m[2]!==undefined?"."+m[2]:"")), exato=m[2]!==undefined;
+  let vc=0; try{ vc=valorACobrar(p); }catch(e){}
+  const vals=[vc,p.valorCartao,p.valorDinheiro,p.valorNota,p.valorRecebidoTotal,p.valorAnunciado,p.taxaCobrada].map(num).filter(v=>v>0);
+  return vals.some(v=>exato?Math.abs(v-alvo)<0.009:(v>=alvo-0.0001 && v<alvo+1));
 }
 let tBusca=null;
 $("#buscaPed").addEventListener("input",()=>{ $("#buscaAntes").hidden=true; renderPedidos(); clearTimeout(tBusca); tBusca=setTimeout(buscarDiasAnteriores,700); });
