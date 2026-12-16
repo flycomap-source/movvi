@@ -7164,6 +7164,8 @@ function abrirDetalhes(p){
   abrirSheet.janela=["detalhes",p.id||""];
   const fecharDet=abrirSheet("Detalhes da entrega",[
     h("div",{style:"font-family:var(--f-display);font-weight:900;font-size:24px;line-height:1.15;color:var(--royal);overflow-wrap:anywhere",text:p.coletaEmpresa||"Entrega"}),
+    p._alteracaoTexto?h("div",{style:"background:#fff7ed;border:1.5px solid var(--laranja);border-radius:12px;padding:10px 12px;font-weight:700;font-size:15px;overflow-wrap:anywhere",text:"✏️ "+p._alteracaoTexto}):null,
+    (()=>{ const b=blocoAdicConfirmar(p); if(!b) return null; b.addEventListener("click",e=>{ if(e.target.closest("button")) setTimeout(()=>{ b.style.opacity=".5"; b.style.pointerEvents="none"; },0); }); return b; })(),
     destRecado?h("button",{class:"btn lar full",type:"button",onclick:()=>abrirRecado(p,destRecado)},"📣 Mandar recado para "+(destRecado.nome||"o entregador")):null,
     botaoExcluirEntregador(p,()=>fecharDet()),
     tabelaDet,
@@ -9829,6 +9831,25 @@ async function abrirRecados(aba){
       [r.empresa,r.numero?"Pedido #"+r.numero:"",r.cliente,r.endereco].filter(Boolean).length?h("div",{class:"muted",style:"font-size:12px",text:[r.empresa,r.numero?"Pedido #"+r.numero:"",r.cliente,r.endereco].filter(Boolean).join(" · ")}):null,
       lido,resp); }));
 }
+/* toque na notificação/cartão de alteração: abre direto a entrega que o entregador alterou (para a central conferir/confirmar) */
+async function abrirEntregaDoRecado(r){
+  try{
+    if(typeof r==="string"){ const sn=await S.db.doc("recados/"+r).get(); if(!sn.exists){ toast("Aviso não encontrado."); return; } r={id:sn.id,...(sn.data()||{})}; }
+    if(!r.pedidoPath){ abrirRecados(); return; }
+    const sn=await S.db.doc(r.pedidoPath).get(); if(!sn.exists){ toast("Essa entrega não existe mais."); return; }
+    const p={id:sn.id,_path:r.pedidoPath,...(sn.data()||{})};
+    if(r.tipo==="alteracao") p._alteracaoTexto=r.texto||"";
+    if(!r.lidoEm) S.db.doc("recados/"+r.id).update({lidoEm:new Date().toISOString()}).catch(()=>{});
+    abrirDetalhes(p);
+  }catch(e){ toast("Não foi possível abrir a entrega."); }
+}
+// veio de uma notificação do celular (app fechado): ?recado=<id>  ·  app aberto: mensagem do service worker
+(function(){
+  let alvo=null; try{ const u=new URL(location.href); alvo=u.searchParams.get("recado"); if(alvo){ u.searchParams.delete("recado"); history.replaceState(history.state,"",u.pathname+(u.search||"")+u.hash); } }catch(e){}
+  const abrirQuandoPronto=id=>{ let n=0; const t=setInterval(()=>{ n++; if(S.db && central() && S.uid){ clearInterval(t); abrirEntregaDoRecado(id); } else if(n>60) clearInterval(t); },500); };
+  if(alvo) abrirQuandoPronto(alvo);
+  try{ navigator.serviceWorker && navigator.serviceWorker.addEventListener("message",ev=>{ const d=ev.data||{}; if(d.tipo==="abrirRecado" && d.id) abrirQuandoPronto(d.id); }); }catch(e){}
+})();
 function mostrarRecado(r,semSom){
   if(!r || S.recadosMostrados.has(r.id)) return;
   S.recadosMostrados.add(r.id);
@@ -9837,13 +9858,17 @@ function mostrarRecado(r,semSom){
   const resp=h("button",{class:"btn",type:"button",style:"padding:8px 14px;font-size:14px"},"↩ Responder");
   const x=h("button",{class:"mini",type:"button","aria-label":"Fechar recado",style:"flex:none"},"✕");
   const slotTroco=h("span",{style:"display:contents"});
+  const abreEntrega=central() && !!r.pedidoPath && (r.tipo==="alteracao"||r.tipo==="resposta"||r.tipo==="recado"||!r.tipo);
+  let timer=null;
   const card=h("div",{role:"status",style:"pointer-events:auto;width:100%;max-width:440px;background:var(--card,#fff);border:2px solid var(--laranja);border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:6px;transition:opacity .25s,transform .25s"},
     h("div",{style:"display:flex;gap:8px;align-items:flex-start"},
       h("div",{style:"flex:1;min-width:0"},
         h("div",{style:"font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--laranja-ink)",text:(r.tipo==="alteracao"?"✏️ Alteração no pedido · ":r.tipo==="aviso"?"📢 Aviso da ":r.tipo==="resposta"?"↩ Resposta de ":"📣 Recado de ")+(r.de||"Central")}),
-        h("div",{style:"font-size:17px;font-weight:800;line-height:1.3;overflow-wrap:anywhere;cursor:pointer",title:"Ver todos os recados",onclick:()=>{ try{ fechar(); }catch(e){} abrirRecados(); },text:r.texto||""}),
+        h("div",{style:"font-size:17px;font-weight:800;line-height:1.3;overflow-wrap:anywhere;cursor:pointer",title:(abreEntrega?"Abrir a entrega":"Ver todos os recados"),onclick:()=>{ try{ fechar(); }catch(e){} if(abreEntrega) abrirEntregaDoRecado(r); else abrirRecados(); },text:r.texto||""}),
         h("div",{class:"muted",style:"font-size:12px",text:[r.empresa,r.numero?"Pedido #"+r.numero:"",r.cliente].filter(Boolean).join(" · ")})),x),
-    (r.deUid||r.pedidoPath)?h("div",{style:"display:flex;justify-content:flex-end;gap:8px;align-items:center"},slotTroco,r.deUid?resp:null):null);
+    (r.deUid||r.pedidoPath)?h("div",{style:"display:flex;justify-content:flex-end;gap:8px;align-items:center;flex-wrap:wrap"},slotTroco,
+      abreEntrega?h("button",{class:"btn",type:"button",style:"padding:8px 14px;font-size:14px;background:var(--laranja);border-color:var(--laranja)",onclick:()=>{ clearTimeout(timer); fechar(); abrirEntregaDoRecado(r); }},"📦 Abrir entrega"):null,
+      r.deUid?resp:null):null);
   // alteração com troco a enviar por Pix: botão "Enviar troco" ao lado do Responder
   if(central() && r.tipo==="alteracao" && r.pedidoPath && innerWidth<900){   // só no celular; no computador o quadro "Troco a enviar" fica no topo
     S.db.doc(r.pedidoPath).get().then(sn=>{ if(!sn.exists) return; const p={id:sn.id,_path:r.pedidoPath,...(sn.data()||{})};
@@ -9853,7 +9878,7 @@ function mostrarRecado(r,semSom){
       slotTroco.append(b); }).catch(()=>{});
   }
   const fixo=r.tipo==="alteracao";   // alteração feita pelo entregador: fica na tela até a central fechar
-  let timer=fixo?null:setTimeout(fechar,5000);
+  timer=fixo?null:setTimeout(fechar,5000);
   card.addEventListener("pointerenter",()=>{ clearTimeout(timer); });
   card.addEventListener("pointerleave",()=>{ if(fixo) return; clearTimeout(timer); timer=setTimeout(fechar,2500); });
   x.addEventListener("click",()=>{ clearTimeout(timer); fechar(); });

@@ -61,16 +61,25 @@ self.addEventListener("push", (e) => {
       icon: "icone-192.png", badge: "badge-96.png",
       tag: GRUPO, renotify: true, requireInteraction: true,
       vibrate: [200, 80, 200, 80, 300],
-      data: { url: d.url || "./", linhas, n },
+      // aviso de recado/alteração: tocar abre direto a entrega (o app lê ?recado=<id>)
+      data: { url: (d.url && d.url !== "./") ? d.url : (/^recados\//.test(String(d.tag || "")) ? "./?recado=" + encodeURIComponent(String(d.tag).split("/")[1]) : "./"),
+              recado: /^recados\//.test(String(d.tag || "")) ? String(d.tag).split("/")[1] : "", linhas, n },
     });
   })());
 });
-/* tocou no aviso: abre o app (ou traz para frente se já estiver aberto) */
+/* tocou no aviso: abre o app (ou traz para frente se já estiver aberto).
+   Se for aviso de recado/alteração, o app já abre a entrega que foi alterada. */
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
+  const dd = e.notification.data || {};
+  const url = new URL(dd.url || "./", self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((lista) => {
-    for (const c of lista) { if (c.url.startsWith(self.registration.scope) && "focus" in c) return c.focus(); }
+    for (const c of lista) {
+      if (c.url.startsWith(self.registration.scope) && "focus" in c) {
+        if (dd.recado) { try { c.postMessage({ tipo: "abrirRecado", id: dd.recado }); } catch (x) {} }
+        return c.focus();
+      }
+    }
     return self.clients.openWindow(url);
   }));
 });
