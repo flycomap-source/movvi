@@ -2241,7 +2241,7 @@ function comOferta(p){
 function casaBusca(p,bruto){
   const q=semAcento(bruto.trim()); if(!q) return true;
   const dig=bruto.replace(/\D/g,"");
-  const campos=[p.numero,p.cliente,p.endereco,p.coletaEmpresa,p.obs,p.pedidoComercio,p.entregadorNome,central()?nomeEnt(p.entregadorId):"",PAG[p.pagamento]];
+  const campos=[p.numero,p.cliente,p.endereco,p.coletaEmpresa,p.obs,p.pedidoComercio,p.localizador,p.entregadorNome,central()?nomeEnt(p.entregadorId):"",PAG[p.pagamento]];
   return campos.some(x=>semAcento(x).includes(q)) || (dig.length>=3 && (String(p.telefone||"").replace(/\D/g,"").includes(dig)||String(p.numero||"").includes(dig))) || casaValor(p,bruto);
 }
 /* busca por valor: "45,90", "R$ 45,90" ou "45.9" acha o valor exato; "45" acha de R$ 45,00 a R$ 45,99.
@@ -3077,6 +3077,15 @@ function celCliente(p,extra){
       return h("span",{class:"c",title:[end,p.cliente,p.obs].filter(Boolean).join(" · ")},h("b",{text:topo}),h("span",{class:"sub"},antes,bt,depois)); } }
   return h("span",{class:"c",title:[end,p.cliente,p.obs].filter(Boolean).join(" · ")},h("b",{text:topo}),baixo?h("span",{class:"sub",text:baixo}):null);
 }
+/* coluna "Pedido da empresa" na lista do computador: também mostra o localizador do iFood (toque copia) */
+function celPedEmp(p,cel){
+  if(!p.localizador) return cel(p.pedidoComercio?String(p.pedidoComercio):"—","num forte");
+  const cod=String(p.localizador);
+  const b=h("button",{type:"button",title:"Localizador iFood · toque para copiar",style:"border:1.5px solid #ea1d2c;background:#fff5f5;color:#b3131f;border-radius:7px;padding:1px 5px;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis"},"📋 "+cod);
+  b.addEventListener("click",async e=>{ e.stopPropagation(); try{ await navigator.clipboard.writeText(cod); toast("Localizador "+cod+" copiado"); }catch(er){ prompt("Copie o localizador:",cod); } });
+  return h("span",{class:"c num",style:"display:flex;flex-direction:column;gap:2px;align-items:flex-start;overflow:visible"},
+    p.pedidoComercio?h("b",{text:String(p.pedidoComercio)}):null,b);
+}
 /* iFood: localizador com botão de copiar (o entregador cola/digita quando liga para a central do iFood) */
 function botaoLocalizador(p){
   const cod=String(p.localizador||"");
@@ -3222,7 +3231,7 @@ function linhaPedido(p,opt){
     const bTr=(opt&&opt.semTroco)?null:botaoTrocoPix(p); if(!bTr) return base;
     return h("span",{class:"c",style:"display:flex;flex-direction:column;align-items:center;gap:4px"},base,bTr); });
   faz("valor",()=>celValorVenda(p));
-  faz("pedEmp",()=>cel(p.pedidoComercio?String(p.pedidoComercio):"—","num forte"));
+  faz("pedEmp",()=>celPedEmp(p,cel));
   faz("bairro",()=>cel(bairroDoPedido(p)||""));
   faz("cliente",()=>cel(p.cliente||""));
   faz("tel",()=>cel(p.telefone?telComDDD(p.telefone):"","num"));
@@ -3441,7 +3450,7 @@ function cartaoSolicitacaoLoja(p){
     faz("tel",()=>cel(rota?"":(p.telefone?telComDDD(p.telefone):""),"num"));
     faz("pag",()=>cel(pag,p.pagamento==="dinheiro"?"din":""));
     faz("valor",()=>celValorVenda(p));
-    faz("pedEmp",()=>cel(p.pedidoComercio?String(p.pedidoComercio):"—","num forte"));
+    faz("pedEmp",()=>celPedEmp(p,cel));
     faz("ent",()=>h("span",{class:"c"},sel));
     faz("taxa",()=>cel(num(p.taxaCobrada)?fmt(p.taxaCobrada):"","num r"));
     faz("taxaEnt",()=>{ let g; try{ g=partesGanho(p); }catch(e){ g={base:TAXA_MINIMA,total:TAXA_MINIMA,adic:0,bonus:0}; }
