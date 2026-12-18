@@ -6679,7 +6679,12 @@ function abrirPedido(p,arquivoComanda,pre){
     if(!servicoTaxaFixa(servico,pag) && ehDelivery(dados.coletaEmpresa) && dados.bairro){
       if(!(central() && taxaMexida)) dados.taxaCobrada=taxaBairroDelivery(dados.bairro);
       registrarBairroNovo(dados.bairro);
-      dados.adicionais=0; delete dados.adicionalMotivo; delete dados.adicionalBairro; dados.taxaBairro=true;
+      // sai só o adicional automático de bairro; o adicional que a central põe à mão continua valendo
+      const autoBairro=(adicOk===true && adicEscolhido)?Math.round(num(adicEscolhido.qtd)):0;
+      const manual=central()?Math.max(0,Math.min(9,Math.round(num(fAdic.value))-autoBairro)):0;
+      dados.adicionais=manual; delete dados.adicionalBairro; dados.taxaBairro=true;
+      if(manual>0){ dados.adicionaisPelaCentral=true; dados.adicionalMotivo=(!novo&&p.adicionalMotivo&&!/^Bairro /.test(p.adicionalMotivo))?p.adicionalMotivo:"Lançado pela central"; }
+      else { delete dados.adicionalMotivo; dados.adicionaisPelaCentral=false; }
     }
     // andamento: quem fez cada etapa
     if(quemAltera()){
