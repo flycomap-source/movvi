@@ -9828,19 +9828,22 @@ const DIAS_CARTINHA=30;
 const recadoDaCaixa=r=>r && r.tipo!=="chat" && r.tipo!=="teste" && r.tipo!=="pix" && String(r.texto||"").trim() && r.deUid!==S.uid && (Date.parse(r.criadoEm)||0)>=Date.now()-DIAS_CARTINHA*86400000;
 function atuCartinha(){
   let b=document.getElementById("btCartinha");
-  const mostrar=(S.modo==="entregador"||S.modo==="comercio"||central()) && !!S.uid;
-  if(!mostrar){ if(b) b.hidden=true; return; }
-  if(!b){
-    b=h("button",{type:"button",id:"btCartinha","aria-label":"Recados",title:"Recados",style:"position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:60;width:54px;height:54px;border-radius:50%;border:0;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0"},
-      (()=>{ const sv=document.createElement("span"); sv.style.display="flex"; sv.innerHTML='<svg width="32" height="26" viewBox="0 0 32 26" aria-hidden="true"><rect x="1" y="1" width="30" height="24" rx="4" fill="#FFD23F" stroke="#E0A800" stroke-width="2"/><path d="M2.5 3.5 16 14 29.5 3.5" fill="none" stroke="#B07D00" stroke-width="2.2" stroke-linejoin="round"/></svg>'; return sv; })(),
-      h("span",{class:"contCartinha num",hidden:true,style:"position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#E53935;color:#fff;font-size:12px;font-weight:900;line-height:20px;text-align:center;box-shadow:0 0 0 2px #fff"}));
-    b.addEventListener("click",()=>abrirCartinha());
-    document.body.append(b);
-  }
-  b.hidden=false;
   const n=(S.meusRecados||[]).filter(r=>recadoDaCaixa(r) && !r.abertoEm).length;
-  const c=b.querySelector(".contCartinha"); c.hidden=!n; c.textContent=n>99?"99+":String(n);
-  b.setAttribute("aria-label",n?("Recados: "+n+" não abertos"):"Recados");
+  const pode=(S.modo==="entregador"||S.modo==="comercio"||central()) && !!S.uid;
+  // só aparece quando tem recado não aberto; depois de abrir todos, some
+  if(!pode || !n){ if(b) b.hidden=true; return; }
+  const lugar=central()?$("#periodoCentral"):document.querySelector(".cont-col");
+  if(!lugar) return;
+  if(!b){
+    b=h("button",{type:"button",id:"btCartinha",class:central()?"":"cont-ent",title:"Recados","aria-label":"Recados",style:"position:relative;"+(central()?"display:inline-flex;align-items:center;justify-content:center;":"")},
+      (()=>{ const sv=document.createElement("span"); sv.style.cssText="display:flex;line-height:0"; sv.innerHTML='<svg width="26" height="20" viewBox="0 0 32 26" aria-hidden="true"><rect x="1" y="1" width="30" height="24" rx="4" fill="#FFD23F" stroke="#E0A800" stroke-width="2"/><path d="M2.5 3.5 16 14 29.5 3.5" fill="none" stroke="#B07D00" stroke-width="2.2" stroke-linejoin="round"/></svg>'; return sv; })(),
+      h("span",{class:"contCartinha num",style:"position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#E53935;color:#fff;font-size:11px;font-weight:900;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff"}));
+    b.addEventListener("click",e=>{ e.stopPropagation(); abrirCartinha(); });
+  }
+  if(b.parentNode!==lugar){ b.className=central()?"":"cont-ent"; lugar.append(b); }
+  b.hidden=false;
+  b.querySelector(".contCartinha").textContent=n>99?"99+":String(n);
+  b.setAttribute("aria-label","Recados: "+n+" não abertos");
 }
 function abrirCartinha(){
   const agora=new Date().toISOString();
