@@ -1241,6 +1241,7 @@ function iniciarVoltar(){
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden") guardarTela(); });
 }
 function aplicarModo(){
+  try{ atuCartinha(); }catch(e){}
   iniciarVoltar();
   setTimeout(restaurarTela,0);
   const comAbas = central()||comercio()||S.modo==="entregador";
@@ -9791,6 +9792,7 @@ function ouvirPixCentral(){
   S.pixAdiados=S.pixAdiados||new Set();
   S.subRecados=S.db.collection("recados").where("para","==",S.uid).onSnapshot(snap=>{
     const todos=snap.docs.map(d=>({id:d.id,...d.data()}));
+    S.meusRecados=todos; atuCartinha();
     S.pixPend=todos.filter(r=>r.tipo==="pix"&&!r.lidoEm).sort((a,b)=>String(a.criadoEm).localeCompare(String(b.criadoEm)));
     const r=S.pixPend.find(x=>!S.pixAdiados.has(x.id)); if(r) mostrarPixCentral(r);
     // respostas e recados dos entregadores para a central
@@ -9820,6 +9822,31 @@ function mostrarPixCentral(r){
   try{ if(audioCtx && audioCtx.state==="running") bip(); }catch(e){}
 }
 /* entregador: recados novos aparecem na tela até ele tocar em "Entendi" */
+/* 💌 cartinha amarela (entregador e comércio): guarda todos os recados da central e do comércio;
+   o número vermelho mostra quantos ainda não foram abertos na cartinha */
+const DIAS_CARTINHA=30;
+const recadoDaCaixa=r=>r && r.tipo!=="chat" && r.tipo!=="teste" && r.tipo!=="pix" && String(r.texto||"").trim() && r.deUid!==S.uid && (Date.parse(r.criadoEm)||0)>=Date.now()-DIAS_CARTINHA*86400000;
+function atuCartinha(){
+  let b=document.getElementById("btCartinha");
+  const mostrar=(S.modo==="entregador"||S.modo==="comercio"||central()) && !!S.uid;
+  if(!mostrar){ if(b) b.hidden=true; return; }
+  if(!b){
+    b=h("button",{type:"button",id:"btCartinha","aria-label":"Recados",title:"Recados",style:"position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:60;width:54px;height:54px;border-radius:50%;border:0;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0"},
+      (()=>{ const sv=document.createElement("span"); sv.style.display="flex"; sv.innerHTML='<svg width="32" height="26" viewBox="0 0 32 26" aria-hidden="true"><rect x="1" y="1" width="30" height="24" rx="4" fill="#FFD23F" stroke="#E0A800" stroke-width="2"/><path d="M2.5 3.5 16 14 29.5 3.5" fill="none" stroke="#B07D00" stroke-width="2.2" stroke-linejoin="round"/></svg>'; return sv; })(),
+      h("span",{class:"contCartinha num",hidden:true,style:"position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#E53935;color:#fff;font-size:12px;font-weight:900;line-height:20px;text-align:center;box-shadow:0 0 0 2px #fff"}));
+    b.addEventListener("click",()=>abrirCartinha());
+    document.body.append(b);
+  }
+  b.hidden=false;
+  const n=(S.meusRecados||[]).filter(r=>recadoDaCaixa(r) && !r.abertoEm).length;
+  const c=b.querySelector(".contCartinha"); c.hidden=!n; c.textContent=n>99?"99+":String(n);
+  b.setAttribute("aria-label",n?("Recados: "+n+" não abertos"):"Recados");
+}
+function abrirCartinha(){
+  const agora=new Date().toISOString();
+  (S.meusRecados||[]).filter(r=>recadoDaCaixa(r) && !r.abertoEm).forEach(r=>{ r.abertoEm=agora; S.db.doc("recados/"+r.id).update({abertoEm:agora,...(r.lidoEm?{}:{lidoEm:agora})}).catch(()=>{}); });
+  atuCartinha(); abrirRecados("recebidos");
+}
 function ouvirRecados(){
   if(S.subRecados){ S.subRecados(); S.subRecados=null; }
   if(S.subAvisoCentral){ S.subAvisoCentral(); S.subAvisoCentral=null; }
@@ -9840,7 +9867,9 @@ function ouvirRecados(){
   if(S.modo!=="entregador" && S.modo!=="comercio") return;
   S.recadoPrimeira=true;
   S.subRecados=S.db.collection("recados").where("para","==",S.uid).onSnapshot(snap=>{
-    const novos=snap.docs.map(d=>({id:d.id,...d.data()})).filter(r=>!r.lidoEm).sort((a,b)=>String(a.criadoEm).localeCompare(String(b.criadoEm)));
+    const todos=snap.docs.map(d=>({id:d.id,...d.data()}));
+    S.meusRecados=todos; atuCartinha();
+    const novos=todos.filter(r=>!r.lidoEm).sort((a,b)=>String(a.criadoEm).localeCompare(String(b.criadoEm)));
     novos.forEach(x=>mostrarRecado(x,S.recadoPrimeira));
     S.recadoPrimeira=false;
   },()=>{});
@@ -9870,8 +9899,8 @@ async function abrirRecados(aba){
       onclick:e=>{ if(k===aba) return; const v=e.currentTarget.closest(".veu"); if(v) v.remove(); abrirRecados(k); }},t)));
   abrirSheet("📣 Recados",[seg,h("p",{class:"muted",style:"margin:0;font-size:13px",text:aba==="enviados"
     ?(central()?"Recados que a central mandou para os entregadores nos últimos 7 dias, e se eles já leram.":"Recados que você mandou nos últimos 7 dias, e se já foram lidos.")
-    :"Todos os recados e avisos que chegaram para você nos últimos 7 dias."}),lista]);
-  const desde=Date.now()-7*86400000, desdeIso=new Date(desde).toISOString();
+    :"Todos os recados e avisos que chegaram para você nos últimos "+DIAS_CARTINHA+" dias."}),lista]);
+  const desde=Date.now()-(aba==="recebidos"?DIAS_CARTINHA:7)*86400000, desdeIso=new Date(desde).toISOString();
   let todos=[];
   try{
     if(aba==="recebidos"){ const sn=await S.db.collection("recados").where("para","==",S.uid).get(); todos=sn.docs.map(d=>({id:d.id,...d.data()})); }
@@ -9885,7 +9914,7 @@ async function abrirRecados(aba){
   }catch(e){ lista.replaceChildren(h("p",{class:"muted",style:"margin:0",text:"Não foi possível carregar os recados agora."})); return; }
   todos=todos.filter(r=>r.tipo!=="chat"&&r.tipo!=="teste"&&String(r.texto||"").trim()&&(Date.parse(r.criadoEm)||0)>=desde)
     .sort((a,b)=>String(b.criadoEm).localeCompare(String(a.criadoEm))).slice(0,120);
-  if(!todos.length){ lista.replaceChildren(h("p",{class:"muted",style:"margin:0",text:aba==="enviados"?"Nenhum recado enviado nos últimos 7 dias.":"Nenhum recado nos últimos 7 dias."})); return; }
+  if(!todos.length){ lista.replaceChildren(h("p",{class:"muted",style:"margin:0",text:aba==="enviados"?"Nenhum recado enviado nos últimos 7 dias.":"Nenhum recado ainda."})); return; }
   const rot=r=>r.tipo==="alteracao"?"✏️ Alteração no pedido":r.tipo==="aviso"?"📢 Aviso":r.tipo==="resposta"?"↩ Resposta":r.tipo==="pix"?"💸 Pix ao comércio":r.tipo==="transf"?"🔁 Transferência":"📣 Recado";
   const nomeDe=uid=>{ const m=(S.equipe||[]).find(x=>x.uid===uid); return m?String(m.nome||"").trim():""; };
   const hora=iso=>iso?new Date(iso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
