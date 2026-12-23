@@ -2171,6 +2171,8 @@ function assinarDia(forcar){
         snap.docChanges().forEach(ch=>{
           const d=ch.doc.data()||{};
           if(central() && ch.type==="modified" && d.emRotaEm && !(S.fontesDia[col]||[]).find(x=>x.id===ch.doc.id&&x.emRotaEm)) alerta(nomeEnt(d.entregadorId)+" saiu em rota"+(d.numero?" · #"+d.numero:""));
+          // central: entrega finalizada → chuva de dinheiro
+          if(central() && ch.type==="modified" && d.status==="entregue" && antes[ch.doc.id] && antes[ch.doc.id]!=="entregue") chuvaDinheiro();
           if(central() && ch.type==="modified" && d.aceitoEm && !antesAceite[ch.doc.id]) alerta(nomeEnt(d.entregadorId)+" aceitou "+(d.numero?"#"+d.numero:"a entrega")+(d.cliente?" · "+d.cliente:""));
           if(central() && ch.type==="modified" && d.receitaBuscarEm && !(S.fontesDia[col]||[]).find(x=>x.id===ch.doc.id&&x.receitaBuscarEm))
             novoPedido("Receita para buscar em "+d.receitaBuscarEm+" ("+(d.coletaEmpresa||"comércio")+"): peça a ordem de serviço e lance a corrida em Receitas pendentes");
@@ -11015,6 +11017,22 @@ function somFogo(forte){
       fc.type="bandpass"; fc.frequency.value=1200+Math.random()*3500; fc.Q.value=0.8;
       gc.gain.value=(0.15+Math.random()*0.6)*vol;
       sc.connect(fc).connect(gc).connect(ac.destination); sc.start(tc); }
+  }catch(e){}
+}
+/* chuva de dinheiro (central, a cada entrega finalizada): notas e moedas caindo por ~3 s; várias seguidas não acumulam */
+function chuvaDinheiro(){
+  try{
+    if(matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const agora=Date.now(); if(S._chuvaAte && agora<S._chuvaAte-1500) return; S._chuvaAte=agora+3500;
+    if(!document.getElementById("cssChuvaRs")) document.head.append(h("style",{id:"cssChuvaRs"},
+      "@keyframes chuvaRs{0%{transform:translate(0,-60px) rotate(0)}100%{transform:translate(var(--dx),110vh) rotate(var(--rot))}}"+
+      ".chuva-rs{position:fixed;inset:0;pointer-events:none;z-index:10003;overflow:hidden}.chuva-rs i{position:absolute;top:0;font-style:normal;animation:chuvaRs linear forwards;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}"));
+    const box=h("div",{class:"chuva-rs","aria-hidden":"true"}), simb=["💵","💵","💵","💰","🪙","💸"];
+    const n=innerWidth<600?26:40;
+    for(let i=0;i<n;i++){ const f=h("i",{text:simb[Math.floor(Math.random()*simb.length)]});
+      f.style.cssText="left:"+(Math.random()*100)+"%;font-size:"+(20+Math.random()*16)+"px;animation-duration:"+(1.8+Math.random()*1.6)+"s;animation-delay:"+(Math.random()*1.2)+"s;--dx:"+(Math.random()*80-40)+"px;--rot:"+(Math.random()*540-270)+"deg";
+      box.append(f); }
+    document.body.append(box); setTimeout(()=>box.remove(),4500);
   }catch(e){}
 }
 /* brilhos de fogos de artifício estourando na tela */
