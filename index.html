@@ -1347,6 +1347,7 @@ function abrirMenuCentral(){
     item("☺","Clientes","Cadastrar, editar e buscar clientes",()=>{ irPara("equipe"); mostrarCadastro("clientes"); }),
     item("🛵","Entregadores","Cadastrar, editar, senhas e pedidos de acesso",()=>{ irPara("equipe"); mostrarCadastro("entregadores"); }),
     item("🏪","Comércios","Cadastrar, editar, senhas e pedidos de acesso",()=>{ irPara("equipe"); mostrarCadastro("comercios"); }),
+    item("🧑‍💼","Vendedores","Código e nome de quem fez a venda (lido das comandas)",()=>abrirVendedores()),
     item("🛍",BUSCA_NOME,"Clientes que pedem busca: Pix da central, taxa e liberar clientes",()=>abrirBuscaConfig()),
     window.movviListarContas?item("🔑","Contas de acesso","Ver quem criou usuário e redefinir senhas",()=>abrirContasAcesso()):null,
     item("●","Acesso e status","On-line, disponível, bloquear e desbloquear",()=>abrirControle()),
@@ -2999,6 +3000,45 @@ function abrirDinCentral(p){
     ...[bDev,bPix,bCen,bAbat,desfazer,msg].filter(Boolean));
   document.body.append(cx);
 }
+/* ===== Vendedores (quem fez a venda no comércio) ===== cadastro: vendedores/<rede>-<código> {cod,nome,rede}.
+   A comanda traz "3983-JOSE CLEITON…": pelo código o app usa o nome cadastrado (a leitura do nome pode errar). */
+S.vendedores=S.vendedores||{};
+const redeVend=emp=>{ let k=slug(String(emp||"")).replace(/-(loja|lj|filial)?-?\d+$/,"").replace(/-(loja|lj|filial|matriz)$/,""); return k||"geral"; };
+function ouvirVendedores(){
+  if(S.subVend||!S.db||!S.uid) return;
+  S.subVend=S.db.collection("vendedores").onSnapshot(sn=>{ const m={}; sn.docs.forEach(d=>{ m[d.id]={id:d.id,...(d.data()||{})}; }); S.vendedores=m; },()=>{});
+}
+function resolverVendedor(nomeLido,codLido,empresa){
+  const cod=String(codLido||"").replace(/\D/g,""), nome=String(nomeLido||"").replace(/^\s*\d+\s*[-–:]?\s*/,"").trim();
+  if(!cod) return {nome,cod:""};
+  const id=redeVend(empresa)+"-"+cod, cad=S.vendedores[id];
+  if(cad && cad.nome) return {nome:cad.nome,cod};
+  if(nome && S.db && (central()||comercio())){ const nn=capitalizarTexto?capitalizarTexto(nome):nome;
+    S.vendedores[id]={id,cod,nome:nn,rede:redeVend(empresa)};
+    S.db.doc("vendedores/"+id).set({cod,nome:nn,rede:redeVend(empresa),empresa:String(empresa||""),criadoEm:new Date().toISOString(),criadoPor:S.uid||""}).catch(()=>{}); return {nome:nn,cod}; }
+  return {nome,cod};
+}
+const nomeVendedor=p=>{ const cod=String(p.atendenteCodigo||""); const cad=cod?S.vendedores[redeVend(p.coletaEmpresa)+"-"+cod]:null; return (cad&&cad.nome)||p.atendente||""; };
+function linhaVendedor(p){
+  const n=nomeVendedor(p); if(!n) return null;
+  return h("span",{class:"muted",style:"font-size:13px"},"🧑‍💼 Vendedor: ",h("b",{style:"color:var(--ink)",text:n}),p.atendenteCodigo?h("span",{class:"num",text:" ("+p.atendenteCodigo+")"}):null);
+}
+function abrirVendedores(){
+  const lista=h("div",{style:"display:flex;flex-direction:column;gap:8px"});
+  const desenha=()=>{ const vs=Object.values(S.vendedores).sort((a,b)=>String(a.rede+a.nome).localeCompare(String(b.rede+b.nome)));
+    lista.replaceChildren(...(vs.length?vs.map(v=>{ const inp=h("input",{class:"inp",value:v.nome||"","aria-label":"Nome do vendedor "+v.cod});
+      const sv=h("button",{class:"mini-bt",type:"button"},"Salvar");
+      sv.addEventListener("click",async()=>{ try{ await comRetry(()=>S.db.doc("vendedores/"+v.id).update({nome:inp.value.trim()})); toast("Vendedor salvo"); }catch(e){ toast("Não foi possível salvar."); } });
+      return h("div",{class:"painel",style:"gap:6px;padding:10px 12px"},h("div",{class:"muted",style:"font-size:12px"},h("b",{class:"num",text:"Código "+v.cod}),h("span",{text:" · "+(v.empresa||v.rede||"")})),
+        h("div",{style:"display:flex;gap:6px"},inp,sv)); }):[h("p",{class:"muted",style:"margin:0",text:"Nenhum vendedor ainda. Eles entram sozinhos quando uma comanda com vendedor é lida."})])); };
+  const cod=h("input",{class:"inp num",inputmode:"numeric",placeholder:"Código",style:"max-width:110px"}), nome=h("input",{class:"inp",placeholder:"Nome"}), emp=h("input",{class:"inp",placeholder:"Comércio (ex.: Farmácia Canaã)"});
+  const add=h("button",{class:"btn",type:"button"},"Cadastrar vendedor");
+  add.addEventListener("click",async()=>{ const c=cod.value.replace(/\D/g,""); if(!c||!nome.value.trim()||!emp.value.trim()){ toast("Preencha código, nome e comércio."); return; }
+    const id=redeVend(emp.value)+"-"+c; try{ await comRetry(()=>S.db.doc("vendedores/"+id).set({cod:c,nome:nome.value.trim(),rede:redeVend(emp.value),empresa:emp.value.trim(),criadoEm:new Date().toISOString(),criadoPor:S.uid||""})); cod.value=""; nome.value=""; toast("Vendedor cadastrado"); setTimeout(desenha,600); }catch(e){ toast("Não foi possível cadastrar."); } });
+  desenha();
+  mostrarPagina("Cadastros","🧑‍💼 Vendedores",[h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Quem fez a venda em cada comanda. O app lê o código e o nome da comanda e usa o nome cadastrado pelo código."}),
+    h("div",{class:"painel",style:"gap:8px"},h("b",{text:"Novo vendedor"}),h("div",{style:"display:flex;gap:6px"},cod,nome),emp,add),lista]);
+}
 function rodapePag(p){
   const v=valorACobrar(p), e=p.status==="entregue";
   const tit = p.pagamento==="pix" ? "Pedido pago" : p.pagamento==="convenio" ? (e?"Nota":"Cliente assina a nota") : (e?"Recebido do cliente":"Cobrar do cliente");
@@ -3009,6 +3049,7 @@ function rodapePag(p){
       h("span",{class:"muted",style:"font-size:13px"},"Pedido ",h("b",{class:"ped-nro num",text:p.numero?"#"+p.numero:"—"}),
         p.pedidoComercio?h("span",null," · Pedido da empresa ",h("b",{class:"num",style:"color:var(--royal)",text:String(p.pedidoComercio)})):null),
       p.localizador?botaoLocalizador(p):null,
+      linhaVendedor(p),
       (()=>{ // pedido com troco: mostra o valor cheio (o que o cliente paga em dinheiro) para facilitar a conferência
         const cheio = p.pagamento==="dinheiro" && S.modo!=="entregador" ? Math.max(num(p.trocoPara), e && num(p.trocoDevolver)>0 ? dinheiroDoPedido(p) : 0) : 0;   // entregador vê o total com troco só ao finalizar
         const temTroco = cheio>v+0.009;
@@ -3240,7 +3281,7 @@ function linhaPedido(p,opt){
   faz("tel",()=>cel(p.telefone?telComDDD(p.telefone):"","num"));
   // observação: a do pedido e, se houver, o botão amarelo com a observação do entregador
   faz("obs",()=>p.obsFinalizacao ? h("span",{class:"c",style:"display:flex;align-items:center;gap:6px",title:p.obs||""},btObsEnt(p),p.obs?h("span",{style:"overflow:hidden;text-overflow:ellipsis",text:p.obs}):null) : cel(p.obs||""));
-  faz("atend",()=>cel(p.atendente||""));
+  faz("atend",()=>cel(nomeVendedor(p)));
   C.acoes=acoes;
   const linhaEl=h("div",{class:"linha-ped dyn"+(comercio()?" com":"")+(entregue?" fim":"")},...cols.map(k=>C[k]||cel("")));
   return linhaAdic?h("div",{style:"display:flex;flex-direction:column;gap:2px"},linhaEl,linhaAdic):linhaEl;
@@ -3462,7 +3503,7 @@ function cartaoSolicitacaoLoja(p){
         h("span",{text:fmt(g.base)}),
         g.total>g.base?h("span",{style:"font-size:12px;font-weight:800;color:var(--ok);white-space:nowrap",text:fmt(g.total)}):null); });
     faz("obs",()=>cel(p.obs||""));
-    faz("atend",()=>cel(p.atendente||""));
+    faz("atend",()=>cel(nomeVendedor(p)));
     C.acoes=acoes;
     return h("div",{class:"linha-ped dyn"},...cols.map(k=>C[k]||cel("")));
   }
@@ -3493,7 +3534,7 @@ function docsDaRota(r, extra){
   return (r.paradas||[]).map((x,i)=>({id:r.rotaId+"-"+(i+1),dados:{
     numero:x.numero||"",data:r.data||hoje(),coletaEmpresa:r.coletaEmpresa||"",coletaEndereco:r.coletaEndereco||"",
     cliente:x.cliente||"",telefone:x.telefone||"",endereco:x.endereco||"",pagamento:x.pagamento||"dinheiro",valorDinheiro:num(x.valorDinheiro),valorNota:num(x.valorNota),valorCartao:num(x.valorCartao),pegarReceita:!!x.pegarReceita,produtosReceita:Array.isArray(x.produtosReceita)?x.produtosReceita:[],trocoPara:num(x.trocoPara),obs:x.obs||"",
-    adicionais:0,criadoEm:r.criadoEm||new Date().toISOString(),status:"pendente",acertado:false,...(x.bairro?{bairro:x.bairro}:{}),...(x.localizador?{localizador:x.localizador}:{}),
+    adicionais:0,criadoEm:r.criadoEm||new Date().toISOString(),status:"pendente",acertado:false,...(x.bairro?{bairro:x.bairro}:{}),...(x.localizador?{localizador:x.localizador}:{}),...(x.atendente?{atendente:x.atendente}:{}),...(x.atendenteCodigo?{atendenteCodigo:x.atendenteCodigo}:{}),
     rotaId:r.rotaId,rotaQtd:N,rotaOrdem:i+1,...extra,
     ...(x.tipoServico==="transferencia"?{tipoServico:"transferencia",transfDe:x.transfDe||r.coletaEmpresa||"",transfPara:x.transfPara||x.cliente||x.endereco||""}:{}),
     ...(servicoTaxaFixa(x.tipoServico,x.pagamento)?{taxaCobrada:taxaFixaDe(x.tipoServico,x.pagamento),taxaFixaCentral:true}:{})}}));
@@ -3530,7 +3571,7 @@ function cartaoOferta(o){
 }
 function dadosOferta(d,lojaUid,pedidoId,origemPath){
   // o que a central escreveu sobre o serviço (o que é para fazer, transferência de/para) vai junto para o entregador
-  const serv={}; ["servicoTipo","servicoSub","servicoDesc","transfDe","transfPara","recadoBonus","atendente","pedidoComercio","localizador","busca","buscaOque","bairro"].forEach(k=>{ if(d[k]) serv[k]=d[k]; });
+  const serv={}; ["servicoTipo","servicoSub","servicoDesc","transfDe","transfPara","recadoBonus","atendente","atendenteCodigo","pedidoComercio","localizador","busca","buscaOque","bairro"].forEach(k=>{ if(d[k]) serv[k]=d[k]; });
   return {...serv,lojaUid,pedidoId,origemPath:origemPath||("lojas/"+lojaUid+"/pedidos/"+pedidoId),numero:d.numero||"",data:d.data||hoje(),coletaEmpresa:d.coletaEmpresa||"",coletaEndereco:d.coletaEndereco||"",
     cliente:d.cliente||"",telefone:d.telefone||"",endereco:d.endereco||"",localizacao:d.localizacao||"",pagamento:d.pagamento||"dinheiro",valorDinheiro:num(d.valorDinheiro),valorNota:num(d.valorNota),pegarReceita:!!d.pegarReceita,produtosReceita:Array.isArray(d.produtosReceita)?d.produtosReceita:[],trocoPara:num(d.trocoPara),obs:d.obs||"",adicionais:Math.max(0,Math.round(num(d.adicionais))),criadoEm:d.criadoEm||new Date().toISOString(),
     valorCartao:num(d.valorCartao),...(d.tipoServico?{tipoServico:d.tipoServico}:{}),...(Array.isArray(d.registros)?{registros:d.registros}:{}),...(d.adicionaisPelaCentral?{adicionaisPelaCentral:true}:{}),...(d.adicionalMotivo?{adicionalMotivo:d.adicionalMotivo}:{}),...(num(d.bonusPct)>0?{bonusPct:num(d.bonusPct)}:{})};
@@ -5062,6 +5103,7 @@ function abrirRota(op){
       st.cli.value=(c&&c.nome)||(emprestado?"":String(r.cliente||"").trim());
       if(c) st.cli.dataset.cliente=c.codigo||"";
       st.tel.value=tel; st.localizador=String(r.localizador||"").replace(/\D/g,"");
+      if(r.atendente||r.atendenteCodigo){ const vd=resolverVendedor(r.atendente,r.atendenteCodigo,fEmp.value||r.empresa); st.atendente=vd.nome; st.atendenteCodigo=vd.cod; }
       const x=c&&end?enderecosDe(c).find(y=>semAcento(y.endereco)===semAcento(end)||mesmoEndereco(y.endereco,end)):null;
       st.end.value=x?x.endereco:end;
       if(!st.bai.value.trim()) st.bai.value=String(r.bairro||"").trim(); if(st.pelaRua) st.pelaRua();
@@ -5136,7 +5178,7 @@ function abrirRota(op){
   new MutationObserver(rotuloSalvar).observe(caixaParadas,{childList:true,subtree:true}); caixaParadas.addEventListener("input",rotuloSalvar); rotuloSalvar();
   salvar.addEventListener("click",async()=>{
     msg.hidden=true;
-    const lista=paradas.map(st=>({cliente:st.cli.value.trim(),telefone:st.tel.value.trim(),endereco:st.end.value.trim(),bairro:st.bai.value.trim(),numero:"",pagamento:st.pag,valorDinheiro:st.pag==="dinheiro"?num(st.din.value):0,valorCartao:st.pag==="cartao"?num(st.din.value):0,valorNota:st.pag==="convenio"?num(st.din.value):0,obs:st.obs.value.trim(),pegarReceita:st.rec.checked,produtosReceita:st.rec.checked?(st.produtos||[]):[],localizador:st.localizador||""}));
+    const lista=paradas.map(st=>({cliente:st.cli.value.trim(),telefone:st.tel.value.trim(),endereco:st.end.value.trim(),bairro:st.bai.value.trim(),numero:"",pagamento:st.pag,valorDinheiro:st.pag==="dinheiro"?num(st.din.value):0,valorCartao:st.pag==="cartao"?num(st.din.value):0,valorNota:st.pag==="convenio"?num(st.din.value):0,obs:st.obs.value.trim(),pegarReceita:st.rec.checked,produtosReceita:st.rec.checked?(st.produtos||[]):[],localizador:st.localizador||"",atendente:st.atendente||"",atendenteCodigo:st.atendenteCodigo||""}));
     // empresa de coleta é opcional (não precisa estar cadastrada)
     // paradas vazias (sem nome, endereço nem telefone) não contam
     for(let i=lista.length-1;i>=0;i--) if(!lista[i].cliente && !lista[i].endereco && !lista[i].telefone){ lista.splice(i,1); }
@@ -5145,8 +5187,8 @@ function abrirRota(op){
       if(rep.length && !(await confirmarRepetidas(rep))) return; }
     if(lista.length===1){   // só uma comanda: vira uma entrega normal (abre o formulário para conferir e lançar)
       const x=lista[0]; limparRascCentral(); fechar();
-      abrirPedido(null,null,{atendente:x.atendente||"",cliente:x.cliente,telefone:x.telefone,endereco:x.endereco,bairro:x.bairro,pagamento:x.pagamento,valorDinheiro:x.valorDinheiro,valorCartao:x.valorCartao,valorNota:x.valorNota,obs:x.obs,
-        pegarReceita:x.pegarReceita,produtosReceita:x.produtosReceita,localizador:x.localizador||"",coletaEmpresa:fEmp.value.trim(),coletaEndereco:fCol.value.trim(),
+      abrirPedido(null,null,{atendente:x.atendente||"",atendenteCodigo:x.atendenteCodigo||"",cliente:x.cliente,telefone:x.telefone,endereco:x.endereco,bairro:x.bairro,pagamento:x.pagamento,valorDinheiro:x.valorDinheiro,valorCartao:x.valorCartao,valorNota:x.valorNota,obs:x.obs,
+        pegarReceita:x.pegarReceita,produtosReceita:x.produtosReceita,localizador:x.localizador||"",atendente:x.atendente||"",atendenteCodigo:x.atendenteCodigo||"",coletaEmpresa:fEmp.value.trim(),coletaEndereco:fCol.value.trim(),
         ...(num(fTaxa.value)>0?{taxaCobrada:num(fTaxa.value)}:{}),...(fEnt.value&&fEnt.value!=="__movvi"?{entregadorId:fEnt.value}:{})});
       return; }
     const falta=lista.findIndex(x=>!x.endereco && !x.cliente); if(falta>=0){ msg.hidden=false; msg.textContent="Parada "+(falta+1)+": informe o nome do cliente ou o endereço."; return; }
@@ -5534,7 +5576,7 @@ function montarRotaPorFotos(restaurar,op){
     const pagoMao=r.pagamento==="pago"||r.pagamento==="pix";
     const prod=pagoMao?0:num(r.valorProdutos), tx=pagoMao?0:num(r.taxaEntrega), soma=Math.round((prod+tx)*100)/100, valor=pagoMao?0:(num(r.valor)||soma);
     const st={nome,tel,end,loc:"",pag:formaMap[r.pagamento]||"dinheiro",valor,troco:pagoMao?0:num(r.trocoPara),empresa:r.empresa?(acharEmpresa(r.empresa)||String(r.empresa)):"",
-      pedidoComercio:String(r.pedidoComercio||"").replace(/\s/g,""),localizador:String(r.localizador||"").replace(/\D/g,""),atendente:String(r.atendente||"").replace(/^\s*\d+\s*[-–:]?\s*/,"").trim(),codigoComercio:emprestado?"":String(r.codigoCliente||"").replace(/\s/g,"").toUpperCase(),
+      pedidoComercio:String(r.pedidoComercio||"").replace(/\s/g,""),localizador:String(r.localizador||"").replace(/\D/g,""),...(()=>{ const vd=resolverVendedor(r.atendente,r.atendenteCodigo,r.empresa?(acharEmpresa(r.empresa)||r.empresa):""); return {atendente:vd.nome,atendenteCodigo:vd.cod}; })(),codigoComercio:emprestado?"":String(r.codigoCliente||"").replace(/\s/g,"").toUpperCase(),
       obs:"",
       aviso:[emprestado&&!trocado?"Comanda com cadastro de outra pessoa: valeu o telefone junto do endereço.":"", (prod&&tx&&valor&&Math.abs(soma-valor)>0.009)?"Confira o valor: "+fmt(prod)+" + taxa "+fmt(tx)+" = "+fmt(soma)+", mas está escrito "+fmt(valor)+".":""].filter(Boolean).join(" "),
       candidatos:[],cliente:null,lida:true,
@@ -5676,7 +5718,7 @@ function montarRotaPorFotos(restaurar,op){
         const endC=c?enderecosDe(c).find(y=>semAcento(y.endereco)===semAcento(x.end)||mesmoEndereco(y.endereco,x.end)):null;
         const emp=S.empresas.find(e=>e.id===slug(x.empresa));
         const dados={numero:String(n0+i).padStart(6,"0"),data:hoje(),coletaEmpresa:x.empresa||"",coletaEndereco:(emp&&emp.endereco)||"",
-          cliente:String(x.nome||(c&&c.nome)||"").trim(),clienteCodigo:(c&&c.codigo)||"",pedidoComercio:x.pedidoComercio||"",localizador:x.localizador||"",atendente:x.atendente||"",codigoComercio:x.codigoComercio||"",
+          cliente:String(x.nome||(c&&c.nome)||"").trim(),clienteCodigo:(c&&c.codigo)||"",pedidoComercio:x.pedidoComercio||"",localizador:x.localizador||"",atendente:x.atendente||"",atendenteCodigo:x.atendenteCodigo||"",codigoComercio:x.codigoComercio||"",
           localizacao:x.loc||(endC&&endC.localizacao)||"",telefone:String(x.tel||"").trim(),endereco:endC?endC.endereco:String(x.end).trim(),entregadorId:S.eu,
           pagamento:x.pag,valorDinheiro:x.pag==="dinheiro"?num(x.valor):0,trocoPara:x.pag==="dinheiro"&&num(x.troco)>num(x.valor)?num(x.troco):0,valorNota:x.pag==="convenio"?num(x.valor):0,valorCartao:x.pag==="cartao"?num(x.valor):0,obs:x.obs||"",pegarReceita:!!x.receita,produtosReceita:x.receita?(x.produtos||[]):[],
           adicionais:(adRota.get(x)||{}).qtd||0,...((adRota.get(x)||{}).qtd?{adicionalMotivo:"Bairro "+adRota.get(x).b.nome,adicionalBairro:adRota.get(x).b.nome,adicionalAConfirmar:true}:{}),
@@ -6058,7 +6100,7 @@ function leituraComEnderecoFiscal(sm){
 const PROMPT_COMANDA =
   "A foto é de uma comanda/pedido de entrega de um comércio de Unaí-MG (Brasil): pode ser a comanda impressa da Drogaria Canaan ou um papel anotado à mão. "+
   "Responda SOMENTE com um objeto JSON neste formato: "+
-  '{"empresa":"","pedidoComercio":"","localizador":"","atendente":"","codigoCliente":"","cliente":"","clienteDoEndereco":"","telefone":"","telefoneCadastro":"","endereco":"","enderecoFiscal":"","enderecoObservacoes":"","enderecoCampo":"","bairro":"","pegarReceita":false,"transferencia":false,"osTipo":"","osLoja":"","osDestino":"","produtosControlados":[],"trocoPara":0,"pagamento":"dinheiro|cartao|pago|convenio","valorProdutos":0,"taxaEntrega":0,"valor":0,"previsaoPagamento":"","observacoes":"","confianca":"alta|media|baixa"}. '+
+  '{"empresa":"","pedidoComercio":"","localizador":"","atendente":"","atendenteCodigo":"","codigoCliente":"","cliente":"","clienteDoEndereco":"","telefone":"","telefoneCadastro":"","endereco":"","enderecoFiscal":"","enderecoObservacoes":"","enderecoCampo":"","bairro":"","pegarReceita":false,"transferencia":false,"osTipo":"","osLoja":"","osDestino":"","produtosControlados":[],"trocoPara":0,"pagamento":"dinheiro|cartao|pago|convenio","valorProdutos":0,"taxaEntrega":0,"valor":0,"previsaoPagamento":"","observacoes":"","confianca":"alta|media|baixa"}. '+
   "Há dois modelos comuns: (1) comanda impressa da Drogaria Canaan, com cliente identificado pelo telefone; (2) notinha da Farmácia Campos, preenchida à mão, com Sr.(a) = nome do cliente, End. = endereço, lista de produtos, TOTAL R$, e embaixo, junto da NOTA PROMISSÓRIA, a taxa de entrega abreviada \"TX\" e o valor total com a taxa. Farmacêuticos abreviam e escrevem rápido: leia com atenção nomes de ruas de Unaí (ex.: \"Princesa Isabel\"). "+
   "(3) PRINT DE CONVERSA DO WHATSAPP de um grupo de entregas: empresa = o nome do GRUPO escrito no topo da tela, tirando as palavras \"Entregas\"/\"Entrega\"/\"Grupo\" (ex.: grupo \"Entregas Vibe Fit\" → empresa \"Vibe Fit\"); "+
   "use SEMPRE a ÚLTIMA mensagem (a mais de baixo da tela) que tenha um endereço: cliente = o nome escrito nessa mensagem (ex.: \"Selma\"), endereco = a rua e o número dela, bairro = o bairro dela (ex.: \"Cidade nova\"), telefone = o telefone dela se houver; "+
@@ -6069,6 +6111,7 @@ const PROMPT_COMANDA =
   "localizador = COMANDA DO IFOOD: o número do campo \"Localizador\" (ex.: \"Localizador: 36971966\"), só os dígitos; vazio se não houver. Na comanda do iFood o telefone impresso é a central do iFood (0800 700 3040) seguida do mesmo localizador: em telefone coloque só \"0800 700 3040\" e o código vai em localizador. "+
   "pedidoComercio = SEMPRE leia o número do pedido da comanda do comércio (campo \"Pedido No\", perto de Filial e Data Pedido; ex.: \"02710949\"), exatamente como impresso, com os zeros da frente; nunca confunda com \"OS No\" (ordem de serviço) nem com o código do cliente. "+
   "atendente = nome do atendente/vendedor/operador impresso no topo da comanda (campos como \"Atendente\", \"Vendedor\", \"Operador\" ou \"Usuário\"), só o nome, sem o código; vazio se não houver. "+
+  "atendenteCodigo = o número que vem ANTES do nome do vendedor/atendente (ex.: \"Vendedor : 3983-JOSE CLEITON FERREIRA DE LIMA\" → atendenteCodigo \"3983\", atendente \"JOSE CLEITON FERREIRA DE LIMA\"); só dígitos; vazio se não houver. "+
   "codigoCliente = código do cliente no sistema do comércio (o número impresso logo antes do nome do cliente). "+
   "cliente = nome do cliente impresso no cabeçalho. clienteDoEndereco = nome de quem recebe, escrito junto do endereço de entrega nas observações (ex.: \"para Dona Natália\"); vazio se não houver. "+
   "enderecoTrocado = true se for comanda impressa (ex.: Drogaria Canaan); senão false. "+
@@ -6140,7 +6183,7 @@ function abrirPedido(p,arquivoComanda,pre){
   // iFood: localizador para o entregador copiar e digitar na ligação para a central do iFood
   const fLocIf=h("input",{class:"inp num",id:"pLocIf",inputmode:"numeric",placeholder:"Só pedido do iFood",value:p.localizador||""});
   const campoLocIf=h("div",{class:"campo",hidden:!(p.localizador||central())},h("label",{for:"pLocIf",text:"Localizador (iFood)"}),fLocIf);
-  let codLido="", atendLido=p.atendente||"";
+  let codLido="", atendLido=p.atendente||"", atendCodLido=p.atendenteCodigo||"";
   // coleta
   const dl=h("datalist",{id:"dlEmpresas"},...S.empresas.map(e=>h("option",{value:e.nome})));
   const fEmp=h("input",{class:"inp",id:"pEmp",list:"dlEmpresas",autocomplete:"off",placeholder:"Empresa ou loja",value:p.coletaEmpresa||""});
@@ -6343,8 +6386,8 @@ function abrirPedido(p,arquivoComanda,pre){
     codLido = emprestado ? "" : String(r.codigoCliente||"").replace(/\s/g,"").toUpperCase();
     if(r.pedidoComercio){ fPedCom.value=String(r.pedidoComercio).replace(/\s/g,""); }
     if(r.localizador){ fLocIf.value=String(r.localizador).replace(/\D/g,""); campoLocIf.hidden=false; }
-    if(r.atendente) atendLido=String(r.atendente).replace(/^\s*\d+\s*[-–:]?\s*/,"").trim();
     if(r.empresa && !comercio()){ const e=acharEmpresa(r.empresa); if(e){ fEmp.value=e; fEmp.dispatchEvent(new Event("change")); } else if(!fEmp.value.trim()) fEmp.value=String(r.empresa); }
+    if(r.atendente||r.atendenteCodigo){ const vd=resolverVendedor(r.atendente,r.atendenteCodigo,fEmp.value||r.empresa); atendLido=vd.nome; atendCodLido=vd.cod; }
     if(r.observacoes) r.observacoes=semCpf(r.observacoes);
     cruza.replaceChildren(); cruza.hidden=true;
     setTimeout(()=>mostrarResumo(emprestado),120);
@@ -6686,7 +6729,7 @@ function abrirPedido(p,arquivoComanda,pre){
     const dados={
       numero:novo?"":(p.numero||""), data:fData.value||S.dia,
       coletaEmpresa:comercio()?S.euNome:fEmp.value.trim(), coletaEndereco:comercio()?S.euEndereco:fColEnd.value.trim(),coletaBairro:comercio()?"":colBairro,coletaNoCliente:comercio()?false:coletaNoCliente,trocaV2:!comercio()&&coletaNoCliente,
-      cliente:fCli.value.trim(), clienteCodigo:fCli.dataset.cliente||p.clienteCodigo||"", pedidoComercio:fPedCom.value.trim(), localizador:fLocIf.value.replace(/\D/g,""), atendente:atendLido||"",
+      cliente:fCli.value.trim(), clienteCodigo:fCli.dataset.cliente||p.clienteCodigo||"", pedidoComercio:fPedCom.value.trim(), localizador:fLocIf.value.replace(/\D/g,""), atendente:atendLido||"", atendenteCodigo:atendCodLido||"",
       bairro: servico==="transferencia" ? (p.bairro||"") : fBairro.value.trim(),
       bonusPct,
       codigoComercio: (central()||comercio()) ? (campoCodCom.hidden?(p.codigoComercio||codLido||""):fCodCom.value.trim().toUpperCase()) : (p.codigoComercio||codLido||""), localizacao:(fCli.dataset.loc && avisoEnd.hidden)?fCli.dataset.loc:(fCli.dataset.cliente?"":(p.localizacao||"")), telefone:fTel.value.trim(), endereco:fEnd.value.trim(),
@@ -7165,7 +7208,7 @@ function abrirDetalhes(p){
   if(p.servicoTipo==="outros") add("Serviço",nomeServico(p));
   add("Observação",p.obs);
   if(!comercio()) add("Comércio",p.coletaEmpresa);
-  add("Atendente",p.atendente);
+  add("Vendedor",nomeVendedor(p)+(p.atendenteCodigo?" ("+p.atendenteCodigo+")":""));
   add("Pagamento",p.pagamento==="dinheiro"?(p.status==="entregue"?"Recebido ":"Receber ")+fmt(dinheiroDoPedido(p))+" (dinheiro)":p.pagamento==="convenio"?"Convênio · assinar nota"+(num(p.valorNota)?" de "+fmt(p.valorNota):""):p.pagamento==="cartao"?"Cartão"+(num(p.valorCartao)?" · "+fmt(p.valorCartao):""):(PAG[p.pagamento]||""));
   add("Pedido",p.numero?"#"+p.numero:"");
   add("Pedido da empresa",p.pedidoComercio?String(p.pedidoComercio):"",true);
@@ -9856,6 +9899,7 @@ function ouvirRecados(){
   if(S.subRecados){ S.subRecados(); S.subRecados=null; }
   if(S.subAvisoCentral){ S.subAvisoCentral(); S.subAvisoCentral=null; }
   if(!S.db || !S.uid) return;
+  try{ ouvirVendedores(); }catch(e){}
   if(!S.acessoGravado){ S.acessoGravado=true;   // a central vê o usuário de login e o último acesso de cada um
     const ua=navigator.userAgent||"", ap=(ua.match(/Android [\d.]+; ([^;)]+)/)||[])[1]||(/iPhone/.test(ua)?"iPhone":/Windows/.test(ua)?"Computador (Windows)":/Mac/.test(ua)?"Computador (Mac)":"");
     const mc=window.movviConta||{};
