@@ -11030,7 +11030,7 @@ function chuvaDinheiro(){
     const box=h("div",{class:"chuva-rs","aria-hidden":"true"}), simb=["💵","💵","💵","💰","🪙","💸"];
     const n=innerWidth<600?26:40;
     for(let i=0;i<n;i++){ const f=h("i",{text:simb[Math.floor(Math.random()*simb.length)]});
-      f.style.cssText="left:"+(Math.random()*100)+"%;font-size:"+(20+Math.random()*16)+"px;animation-duration:"+(1.8+Math.random()*1.6)+"s;animation-delay:"+(Math.random()*1.2)+"s;--dx:"+(Math.random()*80-40)+"px;--rot:"+(Math.random()*540-270)+"deg";
+      f.style.cssText="left:"+(Math.random()*100)+"%;font-size:"+(10+Math.random()*8)+"px;animation-duration:"+(1.8+Math.random()*1.6)+"s;animation-delay:"+(Math.random()*1.2)+"s;--dx:"+(Math.random()*80-40)+"px;--rot:"+(Math.random()*540-270)+"deg";
       box.append(f); }
     document.body.append(box); setTimeout(()=>box.remove(),4500);
   }catch(e){}
