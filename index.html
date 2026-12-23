@@ -2296,7 +2296,7 @@ function renderPedidosAgora(){
           // chegou em 10, 20, 30…: o número fica pegando fogo por 10 segundos
           if(ant!==undefined && n>ant && n%10===0){ el.classList.add("num-fogo"); c.classList.add("fogo-bt"); clearTimeout(S.fogoContT);
             S.fogoContT=setTimeout(()=>{ el.classList.remove("num-fogo"); c.classList.remove("fogo-bt"); },10000);
-            try{ fogosArtificio(3500); }catch(e){} toast("🔥 "+n+" entregas hoje!"); }
+            try{ fogosArtificio(3500); if(n===20) chuvaDinheiro(); }catch(e){} toast("🔥 "+n+" entregas hoje!"); }
           S.contEntAnt=n; } } } }
   const buscaTxt=(($("#buscaPed")||{}).value||"").trim();
   if(buscaTxt) ps=ps.filter(p=>casaBusca(p,buscaTxt));
