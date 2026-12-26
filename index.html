@@ -63,7 +63,18 @@ body.natal .wm-resto::after{content:" 🎄";}
 .neve{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
 .neve i{position:absolute;top:-12px;color:#fff;text-shadow:0 0 3px rgba(0,60,160,.45);font-style:normal;animation:natalNeve linear infinite;opacity:.85}
 @keyframes natalNeve{0%{transform:translate(0,-12px) rotate(0)}100%{transform:translate(var(--dx,20px),105vh) rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.neve{display:none}body.natal header.top::after,body.anonovo header.top::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.neve{display:none}body.natal header.top::after,body.anonovo header.top::after,body.temado header.top::after{animation:none}}
+
+/* ===== Temas das outras datas (cores vêm do JS) ===== */
+body.temado header.top{background:linear-gradient(180deg,var(--tm-g1) 0%,var(--tm-g2) 100%);position:sticky}
+body.temado header.top::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:12px;pointer-events:none;
+  background:radial-gradient(circle at 8px 6px,var(--tm-l1) 0 3px,transparent 4px) 0 0/48px 12px repeat-x,
+             radial-gradient(circle at 24px 6px,var(--tm-l2) 0 3px,transparent 4px) 0 0/48px 12px repeat-x,
+             radial-gradient(circle at 40px 6px,var(--tm-l3) 0 3px,transparent 4px) 0 0/48px 12px repeat-x;
+  animation:natalPisca 1.4s steps(2) infinite;filter:drop-shadow(0 0 3px rgba(255,255,255,.6))}
+body.temado .marca-quad{position:relative;overflow:visible}
+body.temado .marca-quad::after{content:var(--tm-logo);position:absolute;top:-12px;left:-10px;font-size:24px;transform:rotate(-15deg);pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+body.temado .wm-resto::after{content:var(--tm-rot);font-weight:800}
 /* ===== Tema de fim de ano (26/12 a 6/1) ===== */
 body.anonovo header.top{background:linear-gradient(180deg,#0a2a6b 0%,#061a45 100%);position:sticky}
 body.anonovo header.top::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:12px;pointer-events:none;
@@ -1584,26 +1595,67 @@ function aplicarTema(){
 }
 
 /* ===== Tema de Natal: liga sozinho de 1º/12 a 6/1; "movvi.natal"=off desliga neste aparelho ===== */
-function epocaNatal(){ const d=new Date(), m=d.getMonth()+1, dia=d.getDate(); return m===12 || (m===1 && dia<=6); }
-function natalLigado(){ return epocaNatal() && ls.get("movvi.natal")!=="off"; }
-// 1º a 25/12 = Natal · 26/12 a 6/1 = fim de ano (Ano Novo)
-function temaFimAno(){ const d=new Date(), m=d.getMonth()+1, dia=d.getDate(); return (m===12 && dia>=26) || m===1; }
+/* ===== Temas das datas (liga sozinho em cada época; dá para desligar no menu, só neste aparelho) =====
+   Natal 1–25/12 · Fim de ano 26/12–6/1 · Carnaval · Páscoa · Dia das Mães · Festa Junina · Dia do Motoboy (27/7)
+   · Dia dos Pais · Dia das Crianças. Carnaval e Páscoa mudam de data: calculados pela Páscoa de cada ano. */
+function pascoaDoAno(y){ const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
+  hh=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-hh-k)%7,m=Math.floor((a+11*hh+22*l)/451),mes=Math.floor((hh+l-7*m+114)/31),dia=((hh+l-7*m+114)%31)+1;
+  return new Date(y,mes-1,dia); }
+const somaD=(dt,n)=>{ const x=new Date(dt); x.setDate(x.getDate()+n); return x; };
+const segundoDomingo=(y,mes)=>{ const d=new Date(y,mes,1); const ate=(7-d.getDay())%7; return new Date(y,mes,1+ate+7); };
+const TEMAS=[
+  {id:"natal",nome:"Tema de Natal",ic:"🎄"},
+  {id:"anonovo",nome:"Tema de fim de ano",ic:"🎉"},
+  {id:"carnaval",nome:"Tema de Carnaval",ic:"🎭",g:["#5b1a8c","#2a0b45"],luz:["#ffd700","#00c853","#e040fb"],logo:"🎭",rot:"🎭 Carnaval",cai:["▪","•","▪"],cores:["#ffd700","#00e676","#e040fb","#ff5252","#40c4ff"]},
+  {id:"pascoa",nome:"Tema de Páscoa",ic:"🐰",g:["#6d4c9f","#3c2a66"],luz:["#f8bbd0","#fff59d","#b2ebf2"],logo:"🐰",rot:"🐣 Feliz Páscoa",cai:["•","✿"],cores:["#f8bbd0","#fff59d","#b2ebf2","#c5e1a5"]},
+  {id:"maes",nome:"Tema de Dia das Mães",ic:"💐",g:["#ad1457","#5e0b32"],luz:["#f48fb1","#fff","#f8bbd0"],logo:"💐",rot:"💐 Dia das Mães",cai:["♥"],cores:["#f06292","#f8bbd0","#e91e63"]},
+  {id:"junina",nome:"Tema de Festa Junina",ic:"🌽",g:["#8d4b00","#4a2600"],luz:["#ff5252","#ffd740","#40c4ff","#69f0ae"],logo:"🌽",rot:"🎉 Arraiá",cai:["✦","•"],cores:["#ffd740","#ff6e40","#ffab40"]},
+  {id:"motoboy",nome:"Tema do Dia do Motoboy",ic:"🏍️",g:["#0d47a1","#061f4d"],luz:["#ff9800","#ffd54f","#fff"],logo:"🏍️",rot:"🏍️ Dia do Motoboy",cai:["✦","•"],cores:["#ff9800","#ffd54f"]},
+  {id:"pais",nome:"Tema de Dia dos Pais",ic:"👔",g:["#0b3d91","#041a45"],luz:["#90caf9","#fff","#64b5f6"],logo:"👔",rot:"💙 Dia dos Pais",cai:["✦","•"],cores:["#90caf9","#bbdefb"]},
+  {id:"criancas",nome:"Tema de Dia das Crianças",ic:"🎈",g:["#00897b","#004d40"],luz:["#ff5252","#ffd740","#40c4ff","#69f0ae"],logo:"🎈",rot:"🎈 Dia das Crianças",cai:["•","▪"],cores:["#ff5252","#ffd740","#40c4ff","#69f0ae","#e040fb"]}
+];
+function temaDeHoje(hj){
+  const d=hj||new Date(), y=d.getFullYear(), m=d.getMonth()+1, dia=d.getDate(), t=new Date(y,d.getMonth(),dia);
+  const entre=(a,b)=>t>=new Date(a.getFullYear(),a.getMonth(),a.getDate()) && t<=new Date(b.getFullYear(),b.getMonth(),b.getDate());
+  if(m===12 && dia<=25) return "natal";
+  if((m===12 && dia>=26) || (m===1 && dia<=6)) return "anonovo";
+  const P=pascoaDoAno(y);
+  if(entre(somaD(P,-50),somaD(P,-46))) return "carnaval";      // sábado de Carnaval até a Quarta-feira de Cinzas
+  if(entre(somaD(P,-6),P)) return "pascoa";                    // semana santa até o domingo de Páscoa
+  const M=segundoDomingo(y,4); if(entre(somaD(M,-3),M)) return "maes";
+  if(m===6) return "junina";
+  if(m===7 && (dia===26||dia===27)) return "motoboy";
+  const Pa=segundoDomingo(y,7); if(entre(somaD(Pa,-3),Pa)) return "pais";
+  if(m===10 && dia>=9 && dia<=12) return "criancas";
+  return "";
+}
+const temaInfo=id=>TEMAS.find(x=>x.id===id)||null;
+function temaLigado(){ const id=temaDeHoje(); if(!id || ls.get("movvi.temaOff")===id) return ""; if((id==="natal"||id==="anonovo") && ls.get("movvi.natal")==="off") return ""; return id; }
+function epocaNatal(){ return !!temaDeHoje(); }
+function natalLigado(){ return !!temaLigado(); }
+function temaFimAno(){ return temaDeHoje()==="anonovo"; }
 function aplicarNatal(){
-  const on=natalLigado(), ano=on&&temaFimAno();
-  document.body.classList.toggle("natal",on&&!ano); document.body.classList.toggle("anonovo",ano);
+  const id=temaLigado(), T=temaInfo(id), gen=!!(T&&T.g);
+  document.body.classList.toggle("natal",id==="natal"); document.body.classList.toggle("anonovo",id==="anonovo"); document.body.classList.toggle("temado",gen);
+  const bs=document.body.style;
+  if(gen){ bs.setProperty("--tm-g1",T.g[0]); bs.setProperty("--tm-g2",T.g[1]); const L=T.luz; bs.setProperty("--tm-l1",L[0]); bs.setProperty("--tm-l2",L[1]); bs.setProperty("--tm-l3",L[2]||L[0]);
+    bs.setProperty("--tm-logo",JSON.stringify(T.logo)); bs.setProperty("--tm-rot",JSON.stringify(" "+T.rot)); }
   { const wr=$("#wmResto"); if(wr){ const d=new Date(); wr.dataset.ano=String(d.getMonth()===11?d.getFullYear()+1:d.getFullYear()); } }
   let nv=document.getElementById("neveNatal");
-  if(nv && nv.dataset.tipo!==(ano?"ano":"natal")){ nv.remove(); nv=null; }
-  if(on && !nv){ nv=h("div",{class:"neve"+(ano?" dourada":""),id:"neveNatal","aria-hidden":"true"}); nv.dataset.tipo=ano?"ano":"natal";
+  if(nv && nv.dataset.tipo!==id){ nv.remove(); nv=null; }
+  if(id && !nv){ nv=h("div",{class:"neve"+(id==="anonovo"?" dourada":""),id:"neveNatal","aria-hidden":"true"}); nv.dataset.tipo=id;
     const n=innerWidth<600?18:30;
-    for(let i=0;i<n;i++){ const f=h("i",{text:ano?(Math.random()<.5?"✦":"•"):(Math.random()<.5?"❄":"•")}); const tam=8+Math.random()*12;
-      f.style.cssText="left:"+(Math.random()*100)+"%;font-size:"+tam+"px;animation-duration:"+(9+Math.random()*10)+"s;animation-delay:-"+(Math.random()*18)+"s;--dx:"+(Math.random()*60-30)+"px;opacity:"+(.45+Math.random()*.5);
+    for(let i=0;i<n;i++){
+      const simb=id==="natal"?(Math.random()<.5?"❄":"•"):id==="anonovo"?(Math.random()<.5?"✦":"•"):T.cai[Math.floor(Math.random()*T.cai.length)];
+      const f=h("i",{text:simb}); const tam=8+Math.random()*12;
+      f.style.cssText="left:"+(Math.random()*100)+"%;font-size:"+tam+"px;animation-duration:"+(9+Math.random()*10)+"s;animation-delay:-"+(Math.random()*18)+"s;--dx:"+(Math.random()*60-30)+"px;opacity:"+(.45+Math.random()*.5)+(gen?";color:"+T.cores[Math.floor(Math.random()*T.cores.length)]+";text-shadow:0 0 3px rgba(0,0,0,.25)":"");
       nv.append(f); }
     document.body.append(nv); }
-  else if(!on && nv) nv.remove();
+  else if(!id && nv) nv.remove();
 }
-function alternarNatal(){ ls.set("movvi.natal",natalLigado()?"off":null); aplicarNatal(); const nm=temaFimAno()?"Tema de fim de ano":"Tema de Natal"; toast(natalLigado()?"✨ "+nm+" ligado":nm+" desligado"); }
-const itemNatal=item=>epocaNatal()?item(temaFimAno()?"🎉":"🎄",temaFimAno()?"Tema de fim de ano":"Tema de Natal",natalLigado()?"Ligado · toque para desligar":"Desligado · toque para ligar",()=>{ alternarNatal(); }):null;
+function alternarNatal(){ const id=temaDeHoje(); if(!id) return; const on=!!temaLigado();
+  ls.set("movvi.temaOff",on?id:null); if(!on) ls.set("movvi.natal",null); aplicarNatal(); const T=temaInfo(id); toast((T?T.ic+" "+T.nome:"Tema")+(on?" desligado":" ligado")); }
+const itemNatal=item=>{ const id=temaDeHoje(); if(!id) return null; const T=temaInfo(id); return item(T.ic,T.nome,temaLigado()?"Ligado · toque para desligar":"Desligado · toque para ligar",()=>{ alternarNatal(); }); };
 try{ aplicarNatal(); }catch(e){}
 $("#btnTema").addEventListener("click",()=>{ const ligar=$("#btnTema").getAttribute("aria-checked")!=="true"; ls.set("movvi.tema",ligar?"dark":"light"); aplicarTema(); });
 function pintarTela(){ const b=$("#btnTela"); b.setAttribute("aria-pressed",String(!!wakeLock)); $("#telaTxt").textContent = wakeLock ? "Tela ligada" : "Tela"; }
