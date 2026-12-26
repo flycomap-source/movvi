@@ -7275,6 +7275,44 @@ function abrirConfirmacao(p,op){
   });
 }
 /* Detalhes da entrega: planilha simples, só o comércio em destaque */
+/* central: entrega já finalizada — corrige a empresa (coleta) sem mexer em nada que o entregador lançou */
+function corrigirEmpresaFinalizada(p){
+  const dl=h("datalist",{id:"dlEmpCorr"},...[...new Set([...S.empresas.map(e=>e.nome),...(S.comercios||[]).map(c=>c.nome)].filter(Boolean))].map(n=>h("option",{value:n})));
+  const fEmp=h("input",{class:"inp",id:"corrEmp",list:"dlEmpCorr",autocomplete:"off",value:p.coletaEmpresa||""});
+  const fEnd=h("input",{class:"inp",id:"corrEnd",value:p.coletaEndereco||"",placeholder:"Endereço de coleta"});
+  fEmp.addEventListener("change",()=>{ const e=S.empresas.find(x=>x.id===slug(fEmp.value))||(S.comercios||[]).find(c=>slug(c.nome)===slug(fEmp.value)); if(e&&e.endereco) fEnd.value=e.endereco; });
+  const ok=h("button",{class:"btn full",type:"button"},"Salvar empresa");
+  const fechar=abrirSheet("Corrigir empresa da entrega",[
+    h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Muda só a empresa (e o endereço de coleta). Pagamento, valores, foto, observações e tudo o que o entregador lançou continuam iguais."}),
+    h("div",{class:"campo"},h("label",{for:"corrEmp",text:"Empresa"}),fEmp,dl),
+    h("div",{class:"campo"},h("label",{for:"corrEnd",text:"Endereço de coleta"}),fEnd), ok]);
+  ok.addEventListener("click",async()=>{
+    const nova=fEmp.value.trim(); if(!nova){ toast("Informe a empresa."); return; }
+    ok.disabled=true;
+    try{
+      const regs=(p.registros||[]).concat([{quem:quemAltera()||"Central",usuario:meuUsuario(),uid:S.uid||"",acao:"Empresa corrigida de "+(p.coletaEmpresa||"—")+" para "+nova,em:new Date().toISOString()}]);
+      const upd={coletaEmpresa:nova,coletaEndereco:fEnd.value.trim(),registros:regs};
+      await comRetry(()=>S.db.doc(p._path).update(upd)); Object.assign(p,upd);
+      toast("Empresa corrigida: "+nova); fechar();
+    }catch(e){ ok.disabled=false; toast("Não foi possível salvar ("+(e&&e.code||"erro")+")."); }
+  });
+}
+/* central: volta a entrega finalizada para "em rota" (nada é apagado; dá para editar e finalizar de novo) */
+function reabrirEntrega(p){
+  const ok=h("button",{class:"btn full",type:"button"},"↩ Voltar para em rota");
+  const fechar=abrirSheet("Voltar a entrega",[
+    h("p",{style:"margin:0",text:"A entrega #"+(p.numero||"")+" volta para \"em rota\" com o mesmo entregador. Nada é apagado: pagamento, valores, foto e observações continuam. Depois de corrigir, finalize de novo."}),ok]);
+  ok.addEventListener("click",async()=>{ ok.disabled=true;
+    try{
+      const regs=(p.registros||[]).concat([{quem:quemAltera()||"Central",usuario:meuUsuario(),uid:S.uid||"",acao:"Entrega reaberta pela central (estava finalizada)",em:new Date().toISOString()}]);
+      const ag=new Date().toISOString();
+      const upd={status:"pendente",aceitoEm:p.aceitoEm||ag,emRotaEm:p.emRotaEm||ag,entregueEm:null,entregueEmAnterior:p.entregueEm||"",registros:regs};
+      await comRetry(()=>S.db.doc(p._path).update(upd)); Object.assign(p,upd);
+      if(p.viaOferta) S.db.doc("aceites/"+p.id).update({status:"em_rota"}).catch(()=>{});
+      toast("Entrega voltou para em rota"); fechar(); setTimeout(()=>abrirPedido(p),300);
+    }catch(e){ ok.disabled=false; toast("Não foi possível voltar a entrega ("+(e&&e.code||"erro")+")."); }
+  });
+}
 function abrirDetalhes(p){
   const hr=iso=>iso?new Date(iso).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"";
   const nAd=Math.max(0,Math.round(num(p.adicionais)));
@@ -7362,6 +7400,9 @@ function abrirDetalhes(p){
     (()=>{ const b=blocoAdicConfirmar(p); if(!b) return null; b.addEventListener("click",e=>{ if(e.target.closest("button")) setTimeout(()=>{ b.style.opacity=".5"; b.style.pointerEvents="none"; },0); }); return b; })(),
     destRecado?h("button",{class:"btn lar full",type:"button",onclick:()=>abrirRecado(p,destRecado)},"📣 Mandar recado para "+(destRecado.nome||"o entregador")):null,
     botaoExcluirEntregador(p,()=>fecharDet()),
+    (central() && p.status==="entregue" && p._path)?h("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},
+      h("button",{class:"btn sec",type:"button",style:"flex:1",onclick:()=>{ fecharDet(); corrigirEmpresaFinalizada(p); }},"✏️ Corrigir empresa"),
+      p.acertado?null:h("button",{class:"btn sec",type:"button",style:"flex:1",onclick:()=>{ fecharDet(); reabrirEntrega(p); }},"↩ Voltar a entrega")):null,
     tabelaDet,
     cliPerfil?h("button",{class:"btn sec full",type:"button",onclick:()=>abrirPerfilCliente(cliPerfil)},"Ver perfil do cliente"):null,
     (()=>{
