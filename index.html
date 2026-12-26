@@ -63,7 +63,18 @@ body.natal .wm-resto::after{content:" 🎄";}
 .neve{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
 .neve i{position:absolute;top:-12px;color:#fff;text-shadow:0 0 3px rgba(0,60,160,.45);font-style:normal;animation:natalNeve linear infinite;opacity:.85}
 @keyframes natalNeve{0%{transform:translate(0,-12px) rotate(0)}100%{transform:translate(var(--dx,20px),105vh) rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.neve{display:none}body.natal header.top::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.neve{display:none}body.natal header.top::after,body.anonovo header.top::after{animation:none}}
+/* ===== Tema de fim de ano (26/12 a 6/1) ===== */
+body.anonovo header.top{background:linear-gradient(180deg,#0a2a6b 0%,#061a45 100%);position:sticky}
+body.anonovo header.top::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:12px;pointer-events:none;
+  background:radial-gradient(circle at 8px 6px,#ffd700 0 3px,transparent 4px) 0 0/32px 12px repeat-x,
+             radial-gradient(circle at 24px 6px,#e8e8f0 0 3px,transparent 4px) 0 0/32px 12px repeat-x;
+  animation:natalPisca 1.2s steps(2) infinite;filter:drop-shadow(0 0 4px rgba(255,215,0,.9))}
+body.anonovo .marca-quad{position:relative;overflow:visible}
+body.anonovo .marca-quad::after{content:"🎉";position:absolute;top:-12px;left:-10px;font-size:24px;transform:rotate(-18deg);pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+body.anonovo .wm-resto::after{content:" ✨ "attr(data-ano);color:#ffd700;font-weight:900}
+.neve.dourada i{color:#ffd700;text-shadow:0 0 4px rgba(255,180,0,.8)}
+
 
 .marca .wm{font-family:var(--f-display);font-weight:800;font-size:24px;letter-spacing:-.01em;line-height:1;display:inline-flex;align-items:flex-end}
 .marca .marca-quad{flex:none;width:48px;height:48px;border-radius:12px;background:rgba(255,255,255,.14);display:grid;place-items:center}
@@ -1575,19 +1586,24 @@ function aplicarTema(){
 /* ===== Tema de Natal: liga sozinho de 1º/12 a 6/1; "movvi.natal"=off desliga neste aparelho ===== */
 function epocaNatal(){ const d=new Date(), m=d.getMonth()+1, dia=d.getDate(); return m===12 || (m===1 && dia<=6); }
 function natalLigado(){ return epocaNatal() && ls.get("movvi.natal")!=="off"; }
+// 1º a 25/12 = Natal · 26/12 a 6/1 = fim de ano (Ano Novo)
+function temaFimAno(){ const d=new Date(), m=d.getMonth()+1, dia=d.getDate(); return (m===12 && dia>=26) || m===1; }
 function aplicarNatal(){
-  const on=natalLigado(); document.body.classList.toggle("natal",on);
+  const on=natalLigado(), ano=on&&temaFimAno();
+  document.body.classList.toggle("natal",on&&!ano); document.body.classList.toggle("anonovo",ano);
+  { const wr=$("#wmResto"); if(wr){ const d=new Date(); wr.dataset.ano=String(d.getMonth()===11?d.getFullYear()+1:d.getFullYear()); } }
   let nv=document.getElementById("neveNatal");
-  if(on && !nv){ nv=h("div",{class:"neve",id:"neveNatal","aria-hidden":"true"});
+  if(nv && nv.dataset.tipo!==(ano?"ano":"natal")){ nv.remove(); nv=null; }
+  if(on && !nv){ nv=h("div",{class:"neve"+(ano?" dourada":""),id:"neveNatal","aria-hidden":"true"}); nv.dataset.tipo=ano?"ano":"natal";
     const n=innerWidth<600?18:30;
-    for(let i=0;i<n;i++){ const f=h("i",{text:Math.random()<.5?"❄":"•"}); const tam=8+Math.random()*12;
+    for(let i=0;i<n;i++){ const f=h("i",{text:ano?(Math.random()<.5?"✦":"•"):(Math.random()<.5?"❄":"•")}); const tam=8+Math.random()*12;
       f.style.cssText="left:"+(Math.random()*100)+"%;font-size:"+tam+"px;animation-duration:"+(9+Math.random()*10)+"s;animation-delay:-"+(Math.random()*18)+"s;--dx:"+(Math.random()*60-30)+"px;opacity:"+(.45+Math.random()*.5);
       nv.append(f); }
     document.body.append(nv); }
   else if(!on && nv) nv.remove();
 }
-function alternarNatal(){ ls.set("movvi.natal",natalLigado()?"off":null); aplicarNatal(); toast(natalLigado()?"🎄 Tema de Natal ligado":"Tema de Natal desligado"); }
-const itemNatal=item=>epocaNatal()?item("🎄","Tema de Natal",natalLigado()?"Ligado · toque para desligar":"Desligado · toque para ligar",()=>{ alternarNatal(); }):null;
+function alternarNatal(){ ls.set("movvi.natal",natalLigado()?"off":null); aplicarNatal(); const nm=temaFimAno()?"Tema de fim de ano":"Tema de Natal"; toast(natalLigado()?"✨ "+nm+" ligado":nm+" desligado"); }
+const itemNatal=item=>epocaNatal()?item(temaFimAno()?"🎉":"🎄",temaFimAno()?"Tema de fim de ano":"Tema de Natal",natalLigado()?"Ligado · toque para desligar":"Desligado · toque para ligar",()=>{ alternarNatal(); }):null;
 try{ aplicarNatal(); }catch(e){}
 $("#btnTema").addEventListener("click",()=>{ const ligar=$("#btnTema").getAttribute("aria-checked")!=="true"; ls.set("movvi.tema",ligar?"dark":"light"); aplicarTema(); });
 function pintarTela(){ const b=$("#btnTela"); b.setAttribute("aria-pressed",String(!!wakeLock)); $("#telaTxt").textContent = wakeLock ? "Tela ligada" : "Tela"; }
