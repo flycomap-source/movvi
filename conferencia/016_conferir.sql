@@ -15,7 +15,7 @@ conhecidas(tabela, policyname) as (values
   ('public.docs','docs_central'),('public.docs','docs_aprovado_ler'),('public.docs','docs_aprovado_inserir'),
   ('public.docs','docs_aprovado_mudar'),('public.docs','docs_aprovado_apagar'),('public.docs','docs_proprios_ler'),
   ('public.docs','docs_proprios_escrever'),('public.docs','docs_proprios_mudar'),('public.docs','docs_proprios_apagar'),
-  ('public.docs','docs_config'),('public.docs','docs_chat_par_ler','docs_sem_copia_base'),('public.docs','docs_chat_par_inserir'),('public.docs','docs_chat_par_mudar'),
+  ('public.docs','docs_config'),('public.docs','docs_chat_par_ler'),('public.docs','docs_sem_copia_base'),('public.docs','docs_chat_par_inserir'),('public.docs','docs_chat_par_mudar'),
   ('public.clientes','central_tudo'),('public.clientes','clientes_uso'),('public.clientes','clientes_cadastrar'),
   ('public.perfis','central_tudo'),('public.perfis','perfil_proprio'),
   ('public.entregas','central_tudo'),('public.entregas','entregas_entregador_ver'),('public.entregas','entregas_entregador_mudar'),
