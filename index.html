@@ -6166,6 +6166,13 @@ function leituraComEnderecoFiscal(sm){
       // CNPJ conhecido → comércio certo (ex.: Borges = Farmácia Canaã loja 2)
       try{ const cj=String(r.cnpj||"").replace(/\D/g,""), lj=CNPJ_LOJA[cj]; if(lj){ const c=comercioDaLoja("Loja "+lj); r.empresa=(c&&c.nome)||("Farmácia Canaã "+lj); } }catch(e){}
       if(/^cliente\s+nacional/i.test(String(r.cliente||"").trim())) r.cliente="";
+      // OS da Canaã: a loja vem da Descrição ("venda para a loja 21"), nunca da Filial Destino do cabeçalho
+      try{ const desc=semAcento(String(r.descricaoOS||"")).toLowerCase();
+        const m=desc.match(/\b(?:p\/|para)\s*(?:a\s+)?(?:loja|lj)\s*0*(\d{1,2})\b/);
+        if(m){ r.osLoja=m[1]; if(!String(r.osTipo||"").trim()) r.osTipo=/venda\s+paga/.test(desc)?"venda paga":/venda/.test(desc)?"venda":"entrega";
+          if(!/convenio|troca|dinheiro|receita|transfer/.test(desc.split("|")[0]||"")) r.transferencia=false;
+          const c=comercioDaLoja("Loja "+m[1]); r.empresa=(c&&c.nome)||("Farmácia Canaã "+m[1]); }
+      }catch(e){}
       ["cliente","clienteDoEndereco","endereco","bairro","osDestino"].forEach(k=>{ if(typeof r[k]==="string" && r[k].trim()) r[k]=capitalizarTexto(r[k]); });
       if(typeof r.observacoes==="string") r.observacoes=capitalizarFrase(r.observacoes);
     }
@@ -6174,7 +6181,7 @@ function leituraComEnderecoFiscal(sm){
 const PROMPT_COMANDA =
   "A foto é de uma comanda/pedido de entrega de um comércio de Unaí-MG (Brasil): pode ser a comanda impressa da Drogaria Canaan ou um papel anotado à mão. "+
   "Responda SOMENTE com um objeto JSON neste formato: "+
-  '{"empresa":"","pedidoComercio":"","localizador":"","cnpj":"","atendente":"","atendenteCodigo":"","codigoCliente":"","cliente":"","clienteDoEndereco":"","telefone":"","telefoneCadastro":"","endereco":"","enderecoFiscal":"","enderecoObservacoes":"","enderecoCampo":"","bairro":"","pegarReceita":false,"transferencia":false,"osTipo":"","osLoja":"","osDestino":"","produtosControlados":[],"trocoPara":0,"pagamento":"dinheiro|cartao|pago|convenio","valorProdutos":0,"taxaEntrega":0,"valor":0,"previsaoPagamento":"","observacoes":"","confianca":"alta|media|baixa"}. '+
+  '{"empresa":"","pedidoComercio":"","localizador":"","cnpj":"","descricaoOS":"","atendente":"","atendenteCodigo":"","codigoCliente":"","cliente":"","clienteDoEndereco":"","telefone":"","telefoneCadastro":"","endereco":"","enderecoFiscal":"","enderecoObservacoes":"","enderecoCampo":"","bairro":"","pegarReceita":false,"transferencia":false,"osTipo":"","osLoja":"","osDestino":"","produtosControlados":[],"trocoPara":0,"pagamento":"dinheiro|cartao|pago|convenio","valorProdutos":0,"taxaEntrega":0,"valor":0,"previsaoPagamento":"","observacoes":"","confianca":"alta|media|baixa"}. '+
   "Há dois modelos comuns: (1) comanda impressa da Drogaria Canaan, com cliente identificado pelo telefone; (2) notinha da Farmácia Campos, preenchida à mão, com Sr.(a) = nome do cliente, End. = endereço, lista de produtos, TOTAL R$, e embaixo, junto da NOTA PROMISSÓRIA, a taxa de entrega abreviada \"TX\" e o valor total com a taxa. Farmacêuticos abreviam e escrevem rápido: leia com atenção nomes de ruas de Unaí (ex.: \"Princesa Isabel\"). "+
   "(3) PRINT DE CONVERSA DO WHATSAPP de um grupo de entregas: empresa = o nome do GRUPO escrito no topo da tela, tirando as palavras \"Entregas\"/\"Entrega\"/\"Grupo\" (ex.: grupo \"Entregas Vibe Fit\" → empresa \"Vibe Fit\"); "+
   "use SEMPRE a ÚLTIMA mensagem (a mais de baixo da tela) que tenha um endereço: cliente = o nome escrito nessa mensagem (ex.: \"Selma\"), endereco = a rua e o número dela, bairro = o bairro dela (ex.: \"Cidade nova\"), telefone = o telefone dela se houver; "+
@@ -6208,6 +6215,7 @@ const PROMPT_COMANDA =
   "valor = valor final que o cliente deve (o escrito à mão, quando houver; senão): \"Total a Receber\" da comanda, ou o total escrito com a taxa incluída; se só houver produtos e taxa, a soma dos dois. NUNCA use como valor a nota para troco nem o valor do troco: em \"valor da compra 157, troco para 200\" o valor é 157 e trocoPara é 200. Números com ponto decimal. "+
   "ORDEM DE SERVIÇO (OS) da Canaã: osTipo = o texto do campo \"Tipo\" da OS em minúsculas (ex.: \"entrega\", \"venda paga\", \"entrega de convenio\", \"troca de dinheiro\", \"busca de receita\"); osLoja = só o número da loja escrito na Descrição em \"PARA LOJA N\" (ex.: \"2\", \"21\", \"41\"); se não houver, use o número de \"Filial destino\"; osDestino = o nome escrito na ÚLTIMA linha da Descrição, embaixo (ex.: \"TORNEADORA SANTO ANTONIO\"), que é onde vai ser entregue — use esse nome também em cliente. "+
   "OS NO MODELO NOVO (a Descrição tem linhas com rótulo, ex.: \"VENDA PAGA\" / \"PARA LOJA 41\" / \"NOME DO CLIENTE: ANDREY\" / \"ENDEREÇO: RUA BURITIS 636 APTO 201 - CENTRO\" / \"TELEFONE: 999318450\" / \"DESCRIÇÃO DOS (S) PRODUTOS (S): ...\" / \"NOME DO ATENDENTE: ...\"): TODAS as informações vêm da Descrição: IGNORE O CABEÇALHO INTEIRO do formulário (Código de Pedido, Tipo de serviço, Número, Data e hora, Filial Destino, CEP, Endereco, Complemento) e deixe enderecoCampo vazio; osDestino e cliente = o NOME DO CLIENTE; endereco = o ENDEREÇO escrito na Descrição (com número e apto); bairro = o que vem depois do traço no ENDEREÇO (ex.: \"Centro\"); telefone = o TELEFONE; atendente = o NOME DO ATENDENTE (NUNCA use o atendente como cliente nem como osDestino); observacoes = os produtos; osTipo = a primeira linha da Descrição em minúsculas (ex.: \"venda paga\"); osLoja = só o número de \"PARA LOJA N\" da Descrição (nunca o da Filial Destino). "+
+  "descricaoOS = se for ORDEM DE SERVIÇO, copie o texto INTEIRO do quadro \"Descrição da OS\", linha por linha separadas por \" | \" (ex.: \"venda para a loja 21 | paula maria | rua aldeia 223 apto 201 | 999294466 | cartao | maria eduarda medeiros\"); vazio se não for OS. "+
   "OS COM DESCRIÇÃO SEM RÓTULOS (linhas soltas, ex.: \"venda para a loja 21\" / \"paula maria\" / \"rua aldeia 223 apto 201\" / \"999294466\" / \"cartao\" / \"maria eduarda medeiros\"): também vem TUDO da Descrição e o cabeçalho é ignorado; a ordem das linhas é: 1ª = tipo e loja, 2ª = nome do cliente (cliente e osDestino), 3ª = endereço (com número e apto), 4ª = telefone, 5ª = forma de pagamento, ÚLTIMA = nome do atendente (atendente, nunca cliente). "+
   "osLoja: aceite QUALQUER forma de \"para (a) loja N\" na Descrição (\"PARA LOJA 41\", \"venda para a loja 21\", \"p/ loja 41\", \"LJ 21\") e use esse número, nunca o da \"Filial Destino\" nem o da barra \"Filial\" de baixo; osTipo = \"venda\" ou \"venda paga\" conforme a 1ª linha (sem o \"para a loja N\"); pagamento pela linha da forma (\"cartao\" → cartao, \"pix\"/\"pago\" → pago, \"dinheiro\" → dinheiro, \"convenio\" → convenio). "+
   "Se a OS for \"venda paga\", pagamento = \"pago\". Se não for OS, deixe osTipo, osLoja e osDestino vazios. "+
@@ -6228,6 +6236,9 @@ function empresaFixa(nome){
 }
 function acharEmpresa(nome){
   { const f=empresaFixa(nome); if(f) return f; }
+  // Canaã com número de loja (02, 21, 41…): vai na loja certa (sem isso o número era ignorado e caía sempre na primeira Canaã)
+  { const t=semAcento(String(nome||"")).toLowerCase(), m=t.match(/(?:loja|lj|filial)?\s*0*(\d{1,2})\b/);
+    if(/canaa/.test(t) && m){ const c=comercioDaLoja("Loja "+m[1]); if(c&&c.nome) return c.nome; } }
   const limpa=t=>semAcento(t||"").toLowerCase().replace(/\b(drogaria|farmacia|farma|loja|lj\d*|filial|unai|mg|ltda|me|de|da|do)\b/g," ").replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w=>w.length>=3&&!/^\d+$/.test(w));
   const alvo=limpa(nome); if(!alvo.length) return null;
   const todas=[...S.empresas.map(e=>e.nome),...S.comercios.map(c=>c.nome)].filter(Boolean);
