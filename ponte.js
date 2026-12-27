@@ -293,6 +293,26 @@
   /* ------------------------- Fotos ------------------------- */
   const urlFoto = (id) => SUPABASE_URL + "/storage/v1/object/public/fotos/" + encodeURIComponent(id);
   window.movviFoto = urlFoto;
+  // link temporário (1 h) das fotos e áudios, só para quem pode ver; pede vários de uma vez e reaproveita.
+  // Sem permissão ou sem internet: usa o link antigo (que só abre enquanto a área de fotos for pública).
+  const LINK_S = 3600, linksProntos = new Map(); let filaLinks = null;
+  window.movviFotoPronta = (id) => { const l = linksProntos.get(id); return l && l.ate > Date.now() ? l.url : ""; };
+  window.movviFotoLink = (id) => {
+    const ja = window.movviFotoPronta(id); if (ja) return Promise.resolve(ja);
+    if (!filaLinks) {
+      const ids = new Set();
+      filaLinks = { ids, pronto: new Promise((ok) => setTimeout(async () => {
+        filaLinks = null;
+        try {
+          const { data } = await sb.storage.from("fotos").createSignedUrls([...ids], LINK_S);
+          (data || []).forEach((x) => { if (x && x.signedUrl && !x.error) linksProntos.set(x.path, { url: x.signedUrl, ate: Date.now() + (LINK_S - 600) * 1000 }); });
+        } catch (_) {}
+        ok();
+      }, 40)) };
+    }
+    filaLinks.ids.add(id);
+    return filaLinks.pronto.then(() => window.movviFotoPronta(id) || urlFoto(id));
+  };
   const assets = Object.freeze({
     upload: async (blob) => {
       const tipo = blob.type || "image/jpeg";

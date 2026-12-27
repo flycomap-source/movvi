@@ -536,7 +536,8 @@ function formEntrega(modo){
   const achado=h("div",{class:"muted",style:"font-size:13px",hidden:true});
   fTel.addEventListener("change",async()=>{
     const d=fTel.value.replace(/\D/g,"").slice(-11); if(d.length<8) return;
-    const { data } = await sb.from("clientes").select("nome,endereco,bairro").eq("tel_digitos",d).maybeSingle();
+    let { data, error } = await sb.rpc("cliente_por_telefone",{p_tel:d});
+    if(error&&error.code==="PGRST202") ({ data } = await sb.from("clientes").select("nome,endereco,bairro").eq("tel_digitos",d).maybeSingle());   // banco ainda sem a regra 016
     if(!data){ achado.hidden=false; achado.textContent="Cliente novo — será cadastrado ao salvar."; return; }
     if(!fCli.value) fCli.value=data.nome||""; if(!fEnd.value) fEnd.value=data.endereco||""; if(!fBai.value) fBai.value=data.bairro||"";
     achado.hidden=false; achado.textContent="✓ Cliente já cadastrado: dados preenchidos.";
