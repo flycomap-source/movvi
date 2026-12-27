@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}@keyframes bolhaEntra{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
-</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=19"></script></head><body>
+</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=20"></script></head><body>
 
 <title>Movvi+ Entregas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -3434,7 +3434,7 @@ function cartaoPedidoBase(p){
   const acoes=h("div",{class:"acoes"});
   if(comercio()){
     if(entregue && p.fotoId){
-      const img=h("img",{class:"thumb",alt:"Foto da entrega",loading:"lazy",src:movviFoto(p.fotoId)});
+      const img=comFoto(h("img",{class:"thumb",alt:"Foto da entrega",loading:"lazy"}),p.fotoId);
       img.addEventListener("error",()=>{ img.replaceWith(h("span",{class:"muted",style:"font-size:13px",text:"Foto indisponível"})); });
       acoes.append(h("button",{type:"button",style:"border:0;background:none;padding:0",onclick:()=>verFoto(p),"aria-label":"Ver foto da entrega"},img));
     }
@@ -3446,7 +3446,7 @@ function cartaoPedidoBase(p){
   }
   if(central()){
     if(entregue && p.fotoId){
-      const img=h("img",{class:"thumb",alt:"Foto da entrega",loading:"lazy",src:movviFoto(p.fotoId)});
+      const img=comFoto(h("img",{class:"thumb",alt:"Foto da entrega",loading:"lazy"}),p.fotoId);
       img.addEventListener("error",()=>{ img.replaceWith(h("span",{class:"muted",style:"font-size:13px",text:"Foto indisponível"})); });
       acoes.append(h("button",{type:"button",style:"border:0;background:none;padding:0",onclick:()=>verFoto(p),"aria-label":"Ver foto da entrega"},img));
     }
@@ -3463,7 +3463,7 @@ function cartaoPedidoBase(p){
   }
   if(entregue){
     if(p.fotoId){
-      const img=h("img",{class:"thumb",alt:"Foto da entrega",loading:"lazy",src:movviFoto(p.fotoId)});
+      const img=comFoto(h("img",{class:"thumb",alt:"Foto da entrega",loading:"lazy"}),p.fotoId);
       img.addEventListener("error",()=>{ img.replaceWith(h("span",{class:"muted",style:"font-size:13px",text:"Foto indisponível"})); });
       acoes.append(h("button",{type:"button",style:"border:0;background:none;padding:0",onclick:()=>verFoto(p),"aria-label":"Ver foto da entrega"},img));
     }
@@ -4270,7 +4270,7 @@ S.clientes=null; let subClientes=null, colClientesAtual="";
    clientes/<id>                  base completa (só a central lê)
    lojas/<uid>/clientes/<id>      clientes que o comércio atendeu (só ele e a central)
    entregas/<uid>/clientes/<id>   clientes que o entregador cadastrou (só ele e a central)
-   telefones/<digitos>            índice mínimo {clienteId, codigo}: evita duplicar o mesmo cliente, sem expor nome ou endereço
+   telefones/<digitos>            base por telefone (nome e endereços): a central lê; os outros só consultam um telefone por vez (telBuscar)
    O id do cliente vem do telefone, então o mesmo cliente tem o mesmo id em todas as listas. */
 function colClientes(){ return central()?"clientes":comercio()?"lojas/"+S.uid+"/clientes":"entregas/"+S.uid+"/clientes"; }
 function digTel(t){ let d=String(t||"").replace(/\D/g,""); if(d.length>11 && d.startsWith("55")) d=d.slice(2); d=d.replace(/^0+/,"");
@@ -4673,6 +4673,29 @@ async function pixDoCliente(id){ const sb=window.movviSupabase;
 async function pixSalvar(id,dados){ const sb=window.movviSupabase;
   if(sb){ try{ const {error}=await sb.rpc("pix_salvar",{p_id:id,p_dados:dados}); if(!error) return; }catch(e){} }
   S.db.doc("pixClientes/"+id).set({...dados,em:new Date().toISOString()}).catch(()=>{}); }
+/* base de clientes (telefones/) e ponto no mapa (locCli/): a central lê direto; comércio e entregador consultam um de cada vez
+   pelo servidor, que confere quem pede. Se o banco ainda não tem a função (regra 016 não aplicada), usa o caminho antigo. */
+async function rpcDados(fn,args){ const sb=window.movviSupabase; if(central()||!sb) return {direto:true};
+  const {data,error}=await sb.rpc(fn,args);
+  if(error){ if(error.code==="PGRST202"||error.code==="42883") return {direto:true}; throw {code:error.code==="42501"?"permission-denied":(error.code||"unavailable"),message:error.message}; }
+  return {data}; }
+async function telBuscar(dig){ if(!dig) return null;
+  const r=await rpcDados("telefone_buscar",{p_tel:dig}); if(!r.direto) return r.data||null;
+  const sn=await S.db.doc("telefones/"+dig).get(); return sn.exists?(sn.data()||{}):null; }
+async function telSalvar(dig,dados,soAtualiza){ if(!dig) return;
+  const r=await rpcDados("telefone_salvar",{p_tel:dig,p_dados:dados}); if(!r.direto) return;
+  const ref=S.db.doc("telefones/"+dig); await (soAtualiza?ref.update(dados):ref.set(dados)); }
+async function locCliBuscar(k){
+  const r=await rpcDados("local_cliente_buscar",{p_chave:k}); if(!r.direto) return r.data||null;
+  const sn=await S.db.doc("locCli/"+k).get(); return sn.exists?(sn.data()||null):null; }
+async function locCliSalvar(k,dados){
+  const r=await rpcDados("local_cliente_salvar",{p_chave:k,p_dados:dados}); if(!r.direto) return;
+  await S.db.doc("locCli/"+k).set(dados); }
+/* foto/áudio: link temporário, dado só a quem pode ver aquele pedido ou conversa */
+function comFoto(el,id){ const ja=window.movviFotoPronta&&window.movviFotoPronta(id);
+  if(ja) el.src=ja; else if(window.movviFotoLink) window.movviFotoLink(id).then(u=>{ el.src=u; }); else el.src=movviFoto(id);
+  return el; }
+const idDaFoto=u=>decodeURIComponent((String(u||"").match(/\/fotos\/([^/?#]+)/)||[])[1]||"");
 function valorTrocoPix(p){ return num(p.trocoDevido)>0 ? num(p.trocoDevido) : num(p.pixTrocoValor); }
 /* central: botão vermelho "Enviar troco" → pergunta "Enviei o troco?" Sim/Não → vira "Troco enviado via Pix" */
 function botaoTrocoPix(p){
@@ -4793,7 +4816,7 @@ const podeCadastrarCliente=()=>central()||comercio();
 const nomeCli=c=>(c&&c.nome)||(c&&c.telefone?"Tel. "+c.telefone:"Cliente sem nome");
 async function definirNomeCliente(c,nome){
   c.nome=nome; await comRetry(()=>S.db.doc(colClientes()+"/"+c.id).update({nome}));
-  if(c.telefone) S.db.doc("telefones/"+digTel(c.telefone)).update({nome}).catch(()=>{});
+  if(c.telefone) telSalvar(digTel(c.telefone),{nome},true).catch(()=>{});
 }
 /* acha o cliente pelo telefone (lista própria → base); se não existir, cadastra com telefone + endereço (+ nome, se tiver) */
 async function clientePorTelefone(tel,end,nome){
@@ -4804,11 +4827,11 @@ async function clientePorTelefone(tel,end,nome){
       const obs=[c.obsCliente,"Também usa este telefone: "+nome].filter(Boolean).join(" · "); c.obsCliente=obs;
       S.db.doc(colClientes()+"/"+c.id).update({obsCliente:obs}).catch(()=>{}); }
     return c; }
-  const idx=await S.db.doc("telefones/"+dig).get(); const a=idx.exists?(idx.data()||{}):{};
+  const a=(await telBuscar(dig))||{};
   const codigo=a.codigo||await proximoCodigoCliente();
   const ends=juntaEnderecos(enderecosDe(a),end?[{endereco:end,localizacao:""}]:[]);
   const nomeF=a.nome||nome||"";
-  await comRetry(()=>S.db.doc("telefones/"+dig).set({clienteId:id,codigo,nome:nomeF,telefone:a.telefone||tel,enderecos:ends}));
+  await comRetry(()=>telSalvar(dig,{clienteId:id,codigo,nome:nomeF,telefone:a.telefone||tel,enderecos:ends}));
   const dadosCli={nome:nomeF,telefone:a.telefone||tel,codigo,endereco:(ends[0]||{}).endereco||"",enderecos:ends,localizacao:"",criadoEm:new Date().toISOString()};
   await comRetry(()=>S.db.doc(colClientes()+"/"+id).set(dadosCli));
   c={id,...dadosCli}; S.clientes=[...(S.clientes||[]).filter(y=>y.id!==id),c]; return c;
@@ -4844,7 +4867,7 @@ async function addEnderecoCliente(c,endereco){
   const novo=[...l,{endereco,localizacao:""}];
   await comRetry(()=>S.db.doc(colClientes()+"/"+c.id).update({enderecos:novo,endereco:novo[0].endereco}));
   c.enderecos=novo;
-  if(c.telefone) S.db.doc("telefones/"+digTel(c.telefone)).update({enderecos:juntaEnderecos(novo,[])}).catch(()=>{});
+  if(c.telefone) telSalvar(digTel(c.telefone),{enderecos:juntaEnderecos(novo,[])},true).catch(()=>{});
   return novo;
 }
 /* código do cliente no sistema de cada comércio (central guarda um por comércio; cada comércio vê só o dele) */
@@ -4927,7 +4950,7 @@ function campoCliente(fCli,fEnd,idCampo,fTel){
     const id=x.clienteId||idCliente(x.telefone), ends=juntaEnderecos(enderecosDe(x),[{endereco,localizacao:""}]);
     const dadosCli={nome:x.nome||"",telefone:x.telefone||"",codigo:x.codigo||"",endereco:ends[0].endereco,enderecos:ends,localizacao:"",criadoEm:new Date().toISOString()};
     await comRetry(()=>S.db.doc(colClientes()+"/"+id).set(dadosCli));
-    if(ends.length!==enderecosDe(x).length) S.db.doc("telefones/"+digTel(x.telefone)).update({enderecos:ends}).catch(()=>{});
+    if(ends.length!==enderecosDe(x).length) telSalvar(digTel(x.telefone),{enderecos:ends},true).catch(()=>{});
     const c={id,...dadosCli}; S.clientes=[...(S.clientes||[]).filter(y=>y.id!==id),c];
     fCli.value=c.nome||""; fCli.dataset.cliente=c.codigo; fCli.dataset.loc=""; if(fTel) fTel.value=c.telefone;
     fEnd.value=endereco; escolhaEnd.hidden=true; fEnd.dispatchEvent(new Event("input"));
@@ -4980,9 +5003,9 @@ function campoCliente(fCli,fEnd,idCampo,fTel){
     // telefone completo que não está na lista: verifica se o cliente já existe na base
     if(!central() && !achados.length && digTel(bruto).length>=10){
       const alvo=digTel(bruto);
-      S.db.doc("telefones/"+alvo).get().then(sn=>{
-        if(!sn.exists || digTel(fCli.value)!==alvo) return;
-        const x=sn.data(), n=enderecosDe(x).length;
+      telBuscar(alvo).then(x=>{
+        if(!x || digTel(fCli.value)!==alvo) return;
+        const n=enderecosDe(x).length;
         lista.prepend(h("button",{class:"item novo",type:"button",onmousedown:e=>e.preventDefault(),onclick:()=>mostrarEnderecosBase(x)},
           h("b",{text:"Cliente já cadastrado na nossa base"}),
           h("span",{text:(x.codigo||"")+" · possui "+n+(n===1?" endereço":" endereços")+" · toque para escolher"})));
@@ -5006,14 +5029,13 @@ function campoCliente(fCli,fEnd,idCampo,fTel){
     try{
       const id=idCliente(telefone);
       if((S.clientes||[]).some(c=>c.id===id)) throw {code:"ja_na_lista"};
-      const idx=await S.db.doc("telefones/"+digTel(telefone)).get();
-      const codigo = idx.exists && idx.data().codigo ? idx.data().codigo : await proximoCodigoCliente();
-      { const antes=idx.exists?idx.data():{};
-        await comRetry(()=>S.db.doc("telefones/"+digTel(telefone)).set({clienteId:id,codigo,nome:antes.nome||nome||"",telefone,enderecos:juntaEnderecos(antes.enderecos,ends.map(e=>({endereco:e,localizacao:""})))})); }
-      const dadosCli={nome:nome||(idx.exists&&idx.data().nome)||"",endereco,enderecos:ends.map((e,i)=>({endereco:e,localizacao:i?"":localizacao})),telefone,localizacao,codigo,codigoProprio:central()?codigoProprio:"",criadoEm:new Date().toISOString()};
+      const antes=(await telBuscar(digTel(telefone)))||{};
+      const codigo = antes.codigo ? antes.codigo : await proximoCodigoCliente();
+      await comRetry(()=>telSalvar(digTel(telefone),{clienteId:id,codigo,nome:antes.nome||nome||"",telefone,enderecos:juntaEnderecos(antes.enderecos,ends.map(e=>({endereco:e,localizacao:""})))}));
+      const dadosCli={nome:nome||antes.nome||"",endereco,enderecos:ends.map((e,i)=>({endereco:e,localizacao:i?"":localizacao})),telefone,localizacao,codigo,codigoProprio:central()?codigoProprio:"",criadoEm:new Date().toISOString()};
       await comRetry(()=>S.db.doc(colClientes()+"/"+id).set(dadosCli));
       const refNovo={id}; S.clientes=[...(S.clientes||[]),{id,...dadosCli}];
-      fCli.value=nome||(idx.exists&&idx.data().nome)||""; fCli.dataset.cliente=codigo; fCli.dataset.loc=localizacao; fEnd.value=endereco; if(fTel) fTel.value=telefone; quadro.hidden=true;
+      fCli.value=nome||antes.nome||""; fCli.dataset.cliente=codigo; fCli.dataset.loc=localizacao; fEnd.value=endereco; if(fTel) fTel.value=telefone; quadro.hidden=true;
       if(comercio() && codigoProprio) await salvarCodigo({id:refNovo.id,nome},"",codigoProprio).catch(()=>{});
       toast("Cliente cadastrado · "+codigo+(ends.length>1?" · "+ends.length+" endereços":"")+(codigoProprio?" · cód. "+codigoProprio:""));
     }catch(e){ toast(e&&e.code==="ja_na_lista"?"Esse telefone já é de um cliente da sua lista. Busque pelo nome ou telefone.":"Não foi possível cadastrar ("+(e&&e.code||"erro")+")."); }
@@ -5975,7 +5997,7 @@ function abrirEntregaRapida(){
   async function procurar(){
     const d=digTel(fTel.value); if(!telValido(fTel.value) || d===ultimoTel) return; ultimoTel=d; confirmado=null;
     let c=cliPorTel(fTel.value), dados=c?{nome:c.nome,enderecos:enderecosDe(c)}:null;
-    if(!dados){ try{ const sn=await S.db.doc("telefones/"+d).get(); if(sn.exists){ const a=sn.data()||{}; dados={nome:a.nome||"",enderecos:enderecosDe(a)}; } }catch(e){} }
+    if(!dados){ try{ const a=await telBuscar(d); if(a) dados={nome:a.nome||"",enderecos:enderecosDe(a)}; }catch(e){} }
     if(digTel(fTel.value)!==d) return;
     if(!dados || (!dados.nome && !dados.enderecos.length)){ achado.hidden=false; achado.style.borderColor="var(--line)"; achado.replaceChildren(h("span",{class:"muted",style:"font-size:13px",text:"Cliente novo: preencha os dados abaixo. Ele fica cadastrado para a próxima vez."})); return; }
     achado.hidden=false; achado.style.borderColor="var(--royal)";
@@ -6527,8 +6549,8 @@ function abrirPedido(p,arquivoComanda,pre){
     }
     // 3) cliente da base que a empresa ainda não atendeu
     if(!central() && tel.length>=10){
-      try{ const sn=await S.db.doc("telefones/"+digTel(tel)).get();
-        if(sn.exists){ const x=sn.data()||{}; fCli.value=x.nome||nome||""; if(fTel) fTel.value=tel; fEnd.value=end; toast("Cliente já está na base: "+(x.nome||tel)); return; } }catch(e){}
+      try{ const x=await telBuscar(digTel(tel));
+        if(x){ fCli.value=x.nome||nome||""; if(fTel) fTel.value=tel; fEnd.value=end; toast("Cliente já está na base: "+(x.nome||tel)); return; } }catch(e){}
     }
     // 4) telefone novo, mas o endereço já é de um cliente cadastrado: pergunta se é a mesma pessoa
     { const mesmo = end ? (S.clientes||[]).filter(c=>c.telefone && enderecosDe(c).some(x=>mesmoLugar(x.endereco,end))) : [];
@@ -7259,7 +7281,7 @@ function abrirConfirmacao(p,op){
     // ponto exato onde a entrega foi feita (GPS do celular): o mapa do app aprende o local do cliente
     if(S.modo==="entregador" && !ehTransf(p) && !p.coletaNoCliente){ try{ const me=await Promise.race([minhaPosicao(),new Promise(r=>setTimeout(()=>r(null),2500))]);
       if(me && (!me.prec || me.prec<=80) && pertoDeUnai(me)){ upd.entregaLat=Math.round(me.lat*1e6)/1e6; upd.entregaLng=Math.round(me.lng*1e6)/1e6;
-        const k=chaveLocCli(p); if(k) S.db.doc("locCli/"+k).set({lat:upd.entregaLat,lng:upd.entregaLng,prec:me.prec||0,endereco:p.endereco||"",cliente:p.cliente||"",em:new Date().toISOString()}).catch(()=>{}); } }catch(e){} }
+        const k=chaveLocCli(p); if(k) locCliSalvar(k,{lat:upd.entregaLat,lng:upd.entregaLng,prec:me.prec||0,endereco:p.endereco||"",cliente:p.cliente||"",em:new Date().toISOString()}).catch(()=>{}); } }catch(e){} }
     try{
       await comRetry(()=>S.db.doc(p._path).update(upd));
       if(p.viaOferta) S.db.doc("aceites/"+p.id).update({status:"entregue",entregueEm:upd.entregueEm}).catch(()=>{});
@@ -7477,7 +7499,7 @@ function cadastrarTelefone(p,quem,fecharDet){
 }
 function verFoto(p){
   const lb=h("div",{class:"lightbox",role:"dialog","aria-label":"Foto da entrega",onclick:()=>lb.remove()},
-    h("div",null,(()=>{ const im=h("img",{src:movviFoto(p.fotoId),alt:"Foto da entrega"}); im.addEventListener("error",()=>im.replaceWith(h("p",{text:"Foto indisponível (apagada na limpeza de fotos antigas)."}))); return im; })(),
+    h("div",null,(()=>{ const im=comFoto(h("img",{alt:"Foto da entrega"}),p.fotoId); im.addEventListener("error",()=>im.replaceWith(h("p",{text:"Foto indisponível (apagada na limpeza de fotos antigas)."}))); return im; })(),
       h("p",{text:(p.numero?"#"+p.numero+" · ":"")+(p.cliente||"")+(central()?" · "+nomeEnt(p.entregadorId):"")+(p.entregueEm?" · "+new Date(p.entregueEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"")}),
       h("p",{style:"opacity:.7",text:"Toque para fechar"})));
   document.body.append(lb);
@@ -9240,7 +9262,7 @@ async function localDoCliente(p){
   if(num(p.entregaLat)&&num(p.entregaLng)&&pertoDeUnai({lat:p.entregaLat,lng:p.entregaLng})) return {lat:p.entregaLat,lng:p.entregaLng,fonte:"ponto desta entrega"};
   const c=coordDeTexto(p.localizacao);
   const k=chaveLocCli(p);
-  if(k){ try{ const sn=await S.db.doc("locCli/"+k).get(); const d=sn.exists?(sn.data()||{}):null;
+  if(k){ try{ const d=await locCliBuscar(k);
     if(d&&d.lat&&(k[0]==="e"||!d.endereco||slug(d.endereco)===slug(p.endereco||"")||mesmoEndereco(d.endereco,p.endereco||""))
        && (d.manual || !c || (num(d.prec)>0&&num(d.prec)<=80))) return {lat:d.lat,lng:d.lng,fonte:d.manual?"corrigido no mapa":"entrega anterior"}; }catch(e){} }
   if(c) return {...c,fonte:"localização enviada"};
@@ -9400,7 +9422,7 @@ function abrirMapaEntrega(p){
       const g=c&&c.lat?{lat:c.lat,lng:c.lng}:(S.geo&&S.geo[k]&&S.geo[k].lat?S.geo[k]:await limite(geocodificar({chave:k,endereco:(c&&c.endereco)||p.coletaEndereco||"",nome:p.coletaEmpresa||""}).catch(()=>null),3000));
       if(g&&g.lat&&jan.isConnected){ L.marker([g.lat,g.lng],{icon:pinoHtml("🏪 Coleta","#E67E22")}).addTo(mapa); pts.push([g.lat,g.lng]); } }
     for(const x of outras.slice(0,8)){ const c=coordDeTexto(x.localizacao); const k=chaveLocCli(x); let g=c;
-      if(!g && k){ try{ const sn=await limite(S.db.doc("locCli/"+k).get(),2000); if(!sn) continue; const dd=sn.exists?sn.data():null; if(dd&&dd.lat) g=dd; }catch(e){} }
+      if(!g && k){ try{ const dd=await limite(locCliBuscar(k),2000); if(dd&&dd.lat) g=dd; }catch(e){} }
       if(g&&jan.isConnected) L.marker([g.lat,g.lng],{icon:pinoHtml((num(x.ordemEntrega)?num(x.ordemEntrega)+" · ":"")+esc((x.cliente||"").split(/\s+/)[0]),"#6b7280")}).addTo(mapa).bindPopup("<b>"+esc(x.cliente)+"</b><br>"+esc(x.endereco)); }
     clearTimeout(tempoCidade);
     if(!vista){ vista="pontos"; if(pts.length>1) mapa.fitBounds(pts,{padding:[50,50],maxZoom:17,animate:false}); else if(pts.length===1) mapa.setView(pts[0],17,{animate:false}); else mapa.setView([UNAI.lat,UNAI.lng],13); }
@@ -9514,7 +9536,7 @@ function balao(m,meu,comNome,lido){
   return h("div",{style:"max-width:85%;width:fit-content;align-self:"+(meu?"flex-end":"flex-start")+";background:"+(meu?"var(--royal)":"var(--card,#fff)")+";color:"+(meu?"#fff":"var(--ink)")+";border-radius:14px;padding:6px 10px;box-shadow:0 1px 2px rgba(0,0,0,.08)"},
     comNome&&!meu?h("div",{style:"font-size:11.5px;font-weight:800;color:var(--royal)",text:m.nome||""}):null,
     h("div",{style:"display:flex;align-items:flex-end;gap:8px"},
-      m.audio ? h("audio",{controls:true,preload:"none",src:m.audio,style:"height:40px;max-width:230px"})
+      m.audio ? comFoto(h("audio",{controls:true,preload:"none",style:"height:40px;max-width:230px"}),m.audioId||idDaFoto(m.audio))
         : h("span",{style:"font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.3",text:m.texto}),
       h("span",{style:"font-size:10.5px;opacity:.7;white-space:nowrap;flex:none;line-height:1.6",text:horaCurta(m.em)}),
       lido===undefined?null:h("span",{title:lido?"Lida":"Enviada, ainda não lida","aria-label":lido?"Lida":"Não lida",
@@ -10534,7 +10556,7 @@ function abrirPixBusca(p){
   const c=S.buscaCfg||{}, chave=String(c.pixChave||"").trim()||PIX_CHAVE_PADRAO;
   const copiaCola=pixPayload(chave,c.pixNome||PIX_NOME_PADRAO,PIX_CIDADE,p.taxaCobrada,"BUSCA"+(p.numero||String(p.id||"").slice(0,12)));
   const boxQr=h("div",{style:"display:flex;justify-content:center;min-height:60px"},h("span",{class:"muted",text:"Gerando o QR code…"}));
-  desenharQrPix(copiaCola).then(cv=>boxQr.replaceChildren(cv)).catch(()=>{ boxQr.replaceChildren(c.qrUrl?h("img",{src:c.qrUrl,alt:"QR code Pix",style:"width:240px;max-width:100%;border-radius:12px;background:#fff;padding:8px"}):h("span",{class:"muted",text:"Não deu para mostrar o QR code. Use o Pix copia e cola."})); });
+  desenharQrPix(copiaCola).then(cv=>boxQr.replaceChildren(cv)).catch(()=>{ boxQr.replaceChildren(c.qrUrl?comFoto(h("img",{alt:"QR code Pix",style:"width:240px;max-width:100%;border-radius:12px;background:#fff;padding:8px"}),idDaFoto(c.qrUrl)):h("span",{class:"muted",text:"Não deu para mostrar o QR code. Use o Pix copia e cola."})); });
   const btCC=h("button",{class:"btn full",type:"button"},"📋 Copiar o Pix copia e cola");
   btCC.addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(copiaCola); toast("Pix copia e cola copiado. Cole no app do seu banco."); }catch(e){ prompt("Copie o código Pix:",copiaCola); } });
   const btCop=h("button",{class:"btn sec full",type:"button"},"Copiar só a chave Pix");
@@ -10622,13 +10644,13 @@ function abrirBuscaConfig(){
   const fWhats=h("input",{class:"inp",id:"bcWhats",type:"tel",inputmode:"tel",value:c.whats||"",placeholder:"(38) 99999-9999"});
   const fTaxa=h("input",{class:"inp num",id:"bcTaxa",inputmode:"decimal",value:num(c.taxaFixa)?fmtInput(num(c.taxaFixa)):"",placeholder:"Vazio = tabela de bairros"});
   let qrUrl=c.qrUrl||"";
-  const img=h("img",{alt:"QR code Pix",style:"width:200px;max-width:100%;border-radius:12px;background:#fff;padding:6px",hidden:!qrUrl,src:qrUrl||undefined});
+  const img=h("img",{alt:"QR code Pix",style:"width:200px;max-width:100%;border-radius:12px;background:#fff;padding:6px",hidden:!qrUrl}); if(qrUrl) comFoto(img,idDaFoto(qrUrl));
   const inpQr=h("input",{type:"file",accept:"image/*",hidden:true});
   const btQr=h("button",{class:"btn sec full",type:"button",onclick:()=>inpQr.click()},qrUrl?"Trocar a foto do QR code":"📷 Enviar a foto do QR code Pix");
   const btTiraQr=h("button",{class:"btn sec full",type:"button",hidden:!qrUrl,onclick:()=>{ qrUrl=""; img.hidden=true; btTiraQr.hidden=true; btQr.textContent="📷 Enviar a foto do QR code Pix"; }},"Tirar o QR code");
   inpQr.addEventListener("change",async()=>{ const f=inpQr.files&&inpQr.files[0]; if(!f) return;
     btQr.disabled=true; btQr.textContent="Enviando…";
-    try{ if(!S.assets && S.use) S.assets=await S.use("assets"); const r=await S.assets.upload(await comprimir(f)); qrUrl=r.url; img.src=qrUrl; img.hidden=false; btTiraQr.hidden=false; btQr.textContent="Trocar a foto do QR code"; }
+    try{ if(!S.assets && S.use) S.assets=await S.use("assets"); const r=await S.assets.upload(await comprimir(f)); qrUrl=r.url; img.src=URL.createObjectURL(f); img.hidden=false; btTiraQr.hidden=false; btQr.textContent="Trocar a foto do QR code"; }
     catch(e){ toast("Não foi possível enviar a foto."); btQr.textContent=qrUrl?"Trocar a foto do QR code":"📷 Enviar a foto do QR code Pix"; }
     btQr.disabled=false; });
   const salvar=h("button",{class:"btn full",type:"button"},"Salvar");
