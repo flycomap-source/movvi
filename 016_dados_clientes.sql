@@ -28,7 +28,7 @@ begin
   where (schemaname = 'public' and tablename = 'docs' and policyname not in (
            'docs_central','docs_aprovado_ler','docs_aprovado_inserir','docs_aprovado_mudar','docs_aprovado_apagar',
            'docs_proprios_ler','docs_proprios_escrever','docs_proprios_mudar','docs_proprios_apagar','docs_config',
-           'docs_chat_par_ler','docs_chat_par_inserir','docs_chat_par_mudar'))
+           'docs_chat_par_ler','docs_sem_copia_base','docs_chat_par_inserir','docs_chat_par_mudar'))
      or (schemaname = 'public' and tablename = 'clientes' and policyname not in ('central_tudo','clientes_uso','clientes_cadastrar'))
      or (schemaname = 'storage' and tablename = 'objects'
          and policyname not in ('fotos_enviar','fotos_listar','fotos_apagar','comprovante_enviar','comprovante_ver','comprovante_apagar')

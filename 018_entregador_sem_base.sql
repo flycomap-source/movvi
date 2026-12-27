@@ -5,12 +5,12 @@
 -- app usa essa cópia para completar a comanda. Com esta regra ele continua
 -- vendo os clientes das entregas dele, mas a comanda não se completa sozinha
 -- pelo endereço. As cópias ficam no banco, só invisíveis para ele.
--- PARA DESFAZER: rode de novo só o trecho docs_proprios_ler do arquivo 004.
+-- PARA DESFAZER: drop policy if exists docs_sem_copia_base on public.docs;
 -- =====================================================================
-drop policy if exists docs_proprios_ler on public.docs;
-create policy docs_proprios_ler on public.docs for select to authenticated
-  using (auth.uid() is not null
-         and (path like '%/' || auth.uid()::text or path like '%/' || auth.uid()::text || '/%')
-         and not (path like 'entregas/%/clientes/%' and coalesce(data->>'daBase', '') = 'true'));
+-- "restrictive": vale junto com todas as outras regras de leitura, em vez de somar mais uma permissão
+drop policy if exists docs_sem_copia_base on public.docs;
+create policy docs_sem_copia_base on public.docs as restrictive for select to authenticated
+  using (not (path like 'entregas/%/clientes/%' and coalesce(data->>'daBase', '') = 'true')
+         or (select public.acesso_central()));
 
 select 'Pronto: entregador sem a cópia da base.' as resultado;

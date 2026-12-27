@@ -15,3 +15,5 @@ done
 "${P[@]}" -d "$DB" -f "$RAIZ/016_dados_clientes.sql" >/dev/null
 "${P[@]}" -d "$DB" -f "$RAIZ/017_fotos_privadas.sql" >/dev/null
 "${P[@]}" -t -d "$DB" -f "$T/016_teste.sql" 2>&1 | sed -n 's/^.*NOTICE:  //p; /FALHOU\|ERROR\|TODOS/p'
+"${P[@]}" -d "$DB" -f "$RAIZ/018_entregador_sem_base.sql" >/dev/null 2>&1
+"${P[@]}" -t -d "$DB" -f "$T/018_teste.sql" 2>&1 | sed -n 's/^.*NOTICE:  //p; /FALHOU\|ERROR/p'
