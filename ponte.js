@@ -378,6 +378,8 @@
   #movviLogin hr{border:0;border-top:1px solid #E3E5F0;margin:2px 0;width:100%}
   #movviLogin .er{background:#FDE3E1;color:#B42318;border-radius:10px;padding:10px 12px;font-size:14px}
   #movviLogin .mt{color:#5F6285;font-size:13px;text-align:center;margin:0}
+  #movviLogin .pv{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}
+  #movviLogin .pv a{color:#004AAD;padding:6px 4px}
   #movviLogin .tp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#EEF0F8;border-radius:12px;padding:4px}
   #movviLogin .tp button{border:0;border-radius:9px;padding:10px;font:800 15px "Nunito",system-ui,sans-serif;background:transparent;color:#5F6285;cursor:pointer}
   #movviLogin .tp button[aria-pressed="true"]{background:#004AAD;color:#fff}
@@ -435,6 +437,7 @@
       <button class="tr" type="button" id="mlTroca">${completa ? "Sair e usar outra conta" : cad ? "Já tenho acesso — entrar" : "Primeira vez? Criar minha conta"}</button>
       ${cad ? "" : '<p class="mt">Esqueceu a senha? Peça à central para redefinir.</p>'}
       ${parceiro ? (completa ? '<button class="tr" type="button" id="mlCliente">Sou cliente</button>' : "") : '<hr><button class="pc" type="button" id="mlParceiro">🤝 Quer se tornar parceiro?</button><p class="mt">Para entregadores e comércios.</p>'}
+      <p class="mt pv"><a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a><a href="privacidade.html#excluir" target="_blank" rel="noopener">Excluir minha conta</a></p>
     </form>`;
     const f = el.querySelector("form"), er = el.querySelector("#mlErro");
     if (msg) { er.hidden = false; er.textContent = msg; }
