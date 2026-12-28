@@ -1334,7 +1334,8 @@ function abrirMenuCentralPedidos(){
     item("🧭","Rota dos entregadores","Organizar a ordem das entregas de cada entregador",()=>abrirRotaCentral()),
     item("📥","Recados recebidos","Ver de novo os recados e avisos que chegaram",()=>abrirRecados()),
     item("📤","Recados enviados","Recados mandados para os entregadores e se já leram",()=>abrirRecados("enviados")),
-    item("🛵","Voltar para o meu app de entregador","Sai da central e volta para as suas entregas",()=>{ try{ sessionStorage.removeItem("movvi.centralPedidos"); }catch(e){} location.reload(); })]);
+    item("🛵","Voltar para o meu app de entregador","Sai da central e volta para as suas entregas",()=>{ try{ sessionStorage.removeItem("movvi.centralPedidos"); }catch(e){} location.reload(); }),
+    linksPrivacidade()]);
 }
 /* Menu da central: todas as opções num só lugar */
 function abrirMenuCentral(){
@@ -1384,7 +1385,8 @@ function abrirMenuCentral(){
     sec("Conta"),
     item("👤","Meus dados","Usuário e senha da central",()=>abrirConta()),
     item("⚙","Configurações","Nome, senha, valor do adicional, bairros e fotos",()=>abrirConfiguracoes()),
-    item("⎋","Sair","Volta para a tela de login",()=>{ try{ sessionStorage.removeItem("movvi.desbloqueado."+S.uid); }catch(e){} ls.set("movvi.ate."+S.uid,null); gravarPrefs({desbloqueadoAte:0}); travaFeita=null; if(window.movviUmaEntrada) return window.movviSair(); exigirSenha("central"); })
+    item("⎋","Sair","Volta para a tela de login",()=>{ try{ sessionStorage.removeItem("movvi.desbloqueado."+S.uid); }catch(e){} ls.set("movvi.ate."+S.uid,null); gravarPrefs({desbloqueadoAte:0}); travaFeita=null; if(window.movviUmaEntrada) return window.movviSair(); exigirSenha("central"); }),
+    linksPrivacidade()
   ]);
 }
 /* ---------- On-line, disponibilidade e bloqueio ----------
@@ -1492,6 +1494,12 @@ function abrirPrecosServicos(){
     catch(e){ ok.disabled=false; msg.hidden=false; msg.textContent="Não foi possível salvar ("+(e&&e.code||"erro")+")."; }
   });
 }
+/* links da política de privacidade e do pedido de exclusão de conta (exigência do Google Play): aparecem em todos os perfis */
+function linksPrivacidade(){
+  const link=(href,txt)=>h("a",{href,target:"_blank",rel:"noopener",style:"color:inherit;padding:8px 4px"},txt);
+  return h("p",{class:"muted",style:"margin:0;font-size:13px;display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px"},
+    link("privacidade.html","Política de Privacidade"),link("privacidade.html#excluir","Excluir minha conta"));
+}
 async function abrirConta(){
   if(window.movviUmaEntrada) return abrirContaUnica();
   return abrirContaAntiga();
@@ -1517,7 +1525,8 @@ async function abrirContaUnica(){
     h("div",{class:"campo"},h("label",{for:"cNova",text:"Nova senha (6+ caracteres)"}),comOlho(fN)),
     h("div",{class:"campo"},h("label",{for:"cConf",text:"Repita a nova senha"}),comOlho(fC)),
     msg, salvar, controle, equipe, fotosBt, sair,
-    h("p",{class:"muted",style:"margin:0;font-size:13px",text:tipo==="central"?"O nome e a taxa dos entregadores e comércios são editados na aba Equipe.":"Para mudar seu nome ou taxa, fale com a central."})]);
+    h("p",{class:"muted",style:"margin:0;font-size:13px",text:tipo==="central"?"O nome e a taxa dos entregadores e comércios são editados na aba Equipe.":"Para mudar seu nome ou taxa, fale com a central."}),
+    linksPrivacidade()]);
   salvar.addEventListener("click",async()=>{
     msg.hidden=true;
     if(fN.value.length<6){ msg.hidden=false; msg.textContent="A senha precisa ter pelo menos 6 caracteres."; return; }
@@ -1553,7 +1562,8 @@ async function abrirContaAntiga(){
     h("div",{class:"campo"},h("label",{for:"cNova",text:tipo==="central"?"Nova senha (8+ caracteres, com 1 especial)":"Nova senha (6+ caracteres)"}),comOlho(fN)),
     h("div",{class:"campo"},h("label",{for:"cConf",text:"Repita a nova senha"}),comOlho(fC)),
     msg, salvar, controle, equipe, bloquear,
-    h("p",{class:"muted",style:"margin:0;font-size:13px",text:tipo==="central"?"O nome e a taxa dos entregadores e comércios são editados na aba Equipe.":"Para mudar seu nome ou taxa, fale com a central."})]);
+    h("p",{class:"muted",style:"margin:0;font-size:13px",text:tipo==="central"?"O nome e a taxa dos entregadores e comércios são editados na aba Equipe.":"Para mudar seu nome ou taxa, fale com a central."}),
+    linksPrivacidade()]);
   salvar.addEventListener("click",async()=>{
     msg.hidden=true;
     const usuario=normUsuario(fU.value); const ru=regraUsuario(usuario); if(ru){ msg.hidden=false; msg.textContent=ru; return; }
@@ -2067,7 +2077,7 @@ function renderAcesso(){
   // botão de sair na tela de quem ainda não tem acesso (volta para a tela de login)
   let bs=$("#acSair");
   if(!bs && window.movviSair){ bs=h("button",{class:"btn sec full",type:"button",id:"acSair",style:"margin-top:14px"},"↩ Sair e voltar para a tela inicial");
-    bs.addEventListener("click",()=>{ bs.disabled=true; bs.textContent="Saindo…"; window.movviSair(); }); $("#v-acesso").append(bs); }
+    bs.addEventListener("click",()=>{ bs.disabled=true; bs.textContent="Saindo…"; window.movviSair(); }); $("#v-acesso").append(bs,linksPrivacidade()); }
   if(bs) bs.hidden=S.modo==="carregando";
   if(S.modo==="carregando"){ tit.textContent="Bem-vindo à Movvi+"; txt.textContent="Carregando…"; form.hidden=true; return; }
   if(S.modo==="desativado"){ tit.textContent="Acesso desativado"; txt.textContent="Seu acesso foi desativado pela central. Fale com a central se for engano."; form.hidden=true; return; }
@@ -4088,7 +4098,8 @@ function abrirMeuMenu(){
     itemNatal(item),
     item("🔊","Testar som","Toca o alerta de pedido novo",()=>testarSom()),
     window.movviSupabase?item("🔔","Avisos com o app fechado",avisosAtivos()?"Ativados neste celular · toque para testar":"Receber aviso de entrega nova mesmo com o app fechado",async()=>{ if(await ativarAvisos()) testarAviso(); pintarAvisoPush(); }):null,
-    item("⎋","Sair","Volta para a tela de login",sair)].filter(Boolean));
+    item("⎋","Sair","Volta para a tela de login",sair),
+    linksPrivacidade()].filter(Boolean));
 }
 /* som só quando chega pedido; mudanças de status só mostram o aviso */
 /* Regra: ao abrir o app (ou voltar para ele) NÃO toca nada pelo que chegou enquanto estava fechado
@@ -10559,7 +10570,8 @@ function abrirContaCliente(){
       S.euCli&&S.euCli.telefone?h("span",{class:"muted num",text:"📱 "+S.euCli.telefone}):null,
       S.euCli&&S.euCli.endereco?h("span",{class:"muted",text:"🏠 "+[S.euCli.endereco,S.euCli.bairro].filter(Boolean).join(" · ")}):null),
     h("button",{class:"btn sec full",type:"button",onclick:()=>irPara("busca")},"Voltar aos meus pedidos"),
-    window.movviSair?h("button",{class:"btn sec full",type:"button",style:"color:var(--bad)",onclick:()=>window.movviSair()},"Sair da conta"):null]);
+    window.movviSair?h("button",{class:"btn sec full",type:"button",style:"color:var(--bad)",onclick:()=>window.movviSair()},"Sair da conta"):null,
+    linksPrivacidade()]);
 }
 /* ----- central ----- */
 function cartaoSolCliente(sol){

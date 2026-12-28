@@ -17,79 +17,129 @@
   main{max-width:760px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-left,0px)) 48px}
   h1{font-size:26px;margin:0 0 4px;text-wrap:balance}
   h2{font-size:18px;margin:28px 0 6px;color:var(--royal)}
+  h3{font-size:16px;margin:16px 0 4px}
   p,li{max-width:68ch}
   ul{padding-left:20px}
   .muted{color:var(--muted);font-size:14px}
   .caixa{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
   a{color:var(--royal)}
+  .botao{display:inline-block;background:var(--royal);color:#fff;font-weight:700;text-decoration:none;border-radius:12px;padding:12px 18px}
 </style>
 </head>
 <body>
 <header><div><img src="icone-192.png" alt=""><b>Movvi+ Entregas</b></div></header>
 <main>
+  <p style="margin:0 0 12px"><a href="./">← Voltar ao app</a></p>
   <h1>Política de Privacidade</h1>
-  <p class="muted">Última atualização: 3 de novembro de 2026</p>
+  <p class="muted">Última atualização: 27 de dezembro de 2026</p>
 
-  <p>Esta política explica quais dados o aplicativo <b>Movvi+ Entregas</b> usa, para quê, e como você pode pedir alterações ou a exclusão dos seus dados. O app é usado pela central de entregas Movvi+ (Unaí, MG), pelos entregadores e pelos comércios parceiros para organizar entregas.</p>
+  <p>Esta política explica quais dados o aplicativo <b>Movvi+ Entregas</b> usa, para quê, com quem são compartilhados, por quanto tempo ficam guardados e como pedir a exclusão. O app é usado pela central de entregas Movvi+ (Unaí, MG), pelos entregadores, pelos comércios parceiros e pelos clientes que pedem buscas e entregas (Busca aí).</p>
+  <p><a href="#excluir"><b>Quero excluir minha conta e meus dados</b></a></p>
 
   <h2>Quem é o responsável</h2>
-  <p>Movvi+ Entregas, Unaí, Minas Gerais. Contato: <a href="mailto:flycom.ap@gmail.com">flycom.ap@gmail.com</a></p>
+  <!-- Nome do app e e-mail iguais aos da ficha da Play Store. Se um mudar, mude o outro. -->
+  <p>Movvi+ Entregas, Unaí, Minas Gerais. Contato para assuntos de privacidade: <a href="mailto:movvimais@gmail.com">movvimais@gmail.com</a></p>
 
   <h2>Dados que o app usa</h2>
+  <h3>De quem tem conta no app</h3>
   <ul>
-    <li><b>Conta de acesso:</b> usuário, senha (guardada de forma criptografada, ninguém consegue ver), nome e perfil (central, entregador ou comércio).</li>
-    <li><b>Cadastro de entregadores e comércios:</b> nome, telefone, endereço de coleta e taxa por entrega.</li>
-    <li><b>Clientes das entregas:</b> nome, telefone, endereços de entrega, link de localização (quando informado) e observações sobre a entrega.</li>
-    <li><b>Entregas:</b> comércio de coleta, endereço de entrega, forma de pagamento, valores em dinheiro a receber e troco, horários de aceite, coleta e entrega, e o entregador responsável.</li>
-    <li><b>Foto de comprovante:</b> foto tirada pelo entregador ao concluir a entrega, para o comércio acompanhar o serviço.</li>
-    <li><b>Foto da comanda:</b> quando alguém usa a leitura automática, a foto da comanda é enviada para leitura e os dados encontrados (nome, telefone, endereço, valores) preenchem o pedido.</li>
+    <li><b>Conta de acesso:</b> usuário, senha (guardada de forma criptografada, ninguém consegue ver), nome e perfil (central, entregador, comércio ou cliente). Se você entrar com Google ou Apple, recebemos o nome e o e-mail dessa conta.</li>
+    <li><b>Entregador:</b> nome, telefone, <b>chave Pix</b> (para receber os pagamentos), taxa, entregas feitas, ganhos, vales, acertos e transferências de saldo.</li>
+    <li><b>Comércio:</b> nome, telefone, endereço de coleta, taxas, faturas e o nome ou código do vendedor que aparece na comanda.</li>
+    <li><b>Cliente com conta (Busca aí):</b> nome, telefone, endereço, bairro, referência, o que pediu para buscar e a situação do pagamento da taxa por Pix.</li>
+    <li><b>Uso do app:</b> data do último acesso, modelo do aparelho, se está com o app aberto e se está disponível, preferências e o registro de quem fez cada alteração em uma entrega.</li>
+    <li><b>Avisos no celular:</b> se você ativar, guardamos o código que permite enviar notificações ao seu aparelho.</li>
+    <li><b>Mensagens:</b> recados, conversas e áudios trocados dentro do app, e se já foram lidos.</li>
   </ul>
-  <p>O app <b>não</b> coleta localização GPS do aparelho, contatos da agenda, nem dados de cartão ou conta bancária.</p>
+  <h3>De quem recebe uma entrega</h3>
+  <ul>
+    <li><b>Cadastro:</b> nome, telefone, endereços, localização, código do cliente no comércio e observações. Esses dados são informados pelo comércio, pela central, pelo entregador ou pelo próprio cliente.</li>
+    <li><b>Entrega:</b> comércio de coleta, endereço, forma de pagamento, valores, troco, horários, entregador responsável e observações.</li>
+    <li><b>Chave Pix do cliente:</b> chave e nome do titular, só quando é preciso devolver troco por Pix. Ficam guardados para a próxima entrega.</li>
+    <li><b>Receita médica:</b> em entregas de farmácia, se é preciso recolher a receita e o nome dos produtos controlados. Essa informação pode revelar dados de saúde e é usada só para fazer a entrega e devolver a receita ao comércio.</li>
+    <li><b>Foto de comprovante:</b> foto tirada pelo entregador ao concluir a entrega.</li>
+  </ul>
+  <h3>Foto da comanda</h3>
+  <p>Quando alguém usa a leitura automática, a foto da comanda é enviada para um serviço de inteligência artificial, que devolve os dados encontrados (como nome, telefone, endereço, valores e produtos controlados) para preencher o pedido. O app não guarda essa foto no banco de dados.</p>
+
+  <h2 id="localizacao">Localização do entregador (GPS)</h2>
+  <p>O app <b>coleta a localização precisa do celular do entregador</b>, depois que ele autoriza no aparelho:</p>
+  <ul>
+    <li><b>Quando:</b> com o app aberto na tela e a chave em "Disponível", a posição é enviada à central mais ou menos a cada 20 segundos ou a cada 60 metros. O app não envia a posição quando está fechado ou em segundo plano.</li>
+    <li><b>Também é usada</b> para mostrar o caminho até o cliente e, ao finalizar, para registrar o ponto onde a entrega foi feita, mesmo que o entregador esteja "Indisponível".</li>
+    <li><b>Para quê:</b> mostrar à central os entregadores no mapa, organizar as rotas e encontrar o endereço nas próximas entregas.</li>
+    <li><b>O que fica guardado:</b> só a última posição do entregador (a nova substitui a anterior) e o ponto de cada entrega concluída, junto com o endereço do cliente.</li>
+    <li><b>Como desligar:</b> ficar "Indisponível" para o envio à central. Para bloquear todo o uso, tire a permissão de localização do app nas configurações do celular.</li>
+  </ul>
+  <p>O app não coleta a localização do aparelho da central, dos comércios nem dos clientes.</p>
+
+  <h2>Câmera e microfone</h2>
+  <p>A câmera é usada para fotografar comandas e comprovantes e para ler códigos QR. O microfone é usado só para gravar os áudios que você decide enviar nas mensagens. O app pede a sua autorização antes de usar cada um.</p>
+
+  <h2>O que o app não coleta</h2>
+  <p>O app <b>não</b> acessa os contatos da agenda e não pede número de cartão, senha de banco nem dados de conta bancária. A única informação financeira de recebimento é a chave Pix, que pode ser um CPF, telefone ou e-mail, conforme a escolha de quem informa.</p>
 
   <h2>Para que usamos</h2>
   <ul>
-    <li>Distribuir e acompanhar as entregas entre central, entregadores e comércios.</li>
-    <li>Fazer o acerto do dinheiro recebido, o fechamento semanal e os relatórios de taxas.</li>
-    <li>Comprovar ao comércio que a entrega foi feita.</li>
+    <li>Distribuir e acompanhar as entregas entre central, entregadores, comércios e clientes.</li>
+    <li>Pagar os entregadores, devolver troco, fazer o acerto do dinheiro, as faturas e os relatórios.</li>
+    <li>Comprovar que a entrega foi feita e resolver dúvidas sobre ela.</li>
+    <li>Enviar avisos de entregas, pedidos e recados.</li>
+    <li>Controlar quem pode entrar no app e proteger as contas.</li>
   </ul>
   <p>Não vendemos dados e não usamos dados para propaganda.</p>
 
   <h2>Quem vê o quê</h2>
   <ul>
-    <li><b>Central:</b> vê todas as entregas, cadastros e relatórios.</li>
-    <li><b>Entregador:</b> vê as entregas dele e as ofertas abertas.</li>
-    <li><b>Comércio:</b> vê as entregas do próprio comércio e as fotos de comprovante delas.</li>
+    <li><b>Central:</b> vê todas as entregas, cadastros, chaves Pix, mensagens com a central, relatórios e a posição dos entregadores disponíveis. A central pode dar a um entregador acesso aos pedidos e ao mapa.</li>
+    <li><b>Entregador:</b> vê as entregas dele, as ofertas abertas (com nome, telefone e endereço do cliente) e a base de clientes, para encontrar os endereços.</li>
+    <li><b>Comércio:</b> vê as entregas do próprio comércio, com as fotos de comprovante, e os clientes que atendeu.</li>
+    <li><b>Cliente:</b> vê os próprios pedidos.</li>
   </ul>
 
   <h2>Serviços de terceiros</h2>
+  <p>Para funcionar, o app envia dados a estes serviços, que podem guardá-los em servidores fora do Brasil:</p>
   <ul>
-    <li><b>Supabase:</b> guarda o banco de dados, as contas e as fotos.</li>
-    <li><b>GitHub Pages:</b> hospeda as telas do aplicativo.</li>
-    <li><b>Anthropic (Claude):</b> faz a leitura automática da foto da comanda e a sugestão de ordem das rotas. A foto é enviada apenas para essa leitura.</li>
+    <li><b>Supabase:</b> guarda o banco de dados, as contas, as fotos e os áudios.</li>
+    <li><b>Anthropic (Claude):</b> recebe a foto da comanda, para a leitura automática, e os endereços das entregas com o comércio de coleta, para sugerir a ordem da rota.</li>
+    <li><b>Google Maps:</b> recebe o endereço da entrega e, no celular do entregador, a posição dele, para mostrar o caminho.</li>
+    <li><b>OpenStreetMap (mapas e busca de endereços) e OSRM (rotas):</b> recebem a área do mapa, o endereço pesquisado e, para calcular a rota, os pontos de saída e de chegada.</li>
+    <li><b>Google e Apple:</b> confirmam a sua identidade, se você escolher entrar com a conta deles.</li>
+    <li><b>Serviço de notificações do seu navegador ou celular</b> (como o do Google ou da Apple): entrega os avisos que você ativou.</li>
+    <li><b>WhatsApp:</b> só é aberto quando alguém toca no botão de conversa, com o número de telefone escolhido.</li>
+    <li><b>GitHub Pages, Google Fonts, jsDelivr, unpkg e cdnjs:</b> entregam as telas, as letras e partes do programa. Como qualquer site, recebem o endereço de internet (IP) do aparelho.</li>
   </ul>
+  <p>Também podemos entregar dados quando a lei ou uma ordem judicial exigir.</p>
 
-  <h2>Por quanto tempo guardamos</h2>
+  <h2 id="prazos">Por quanto tempo guardamos</h2>
+  <!-- CONFIRMAR (Anderson): prazos de guarda. Hoje nada é apagado sozinho pelo app; a central apaga as fotos por um botão. -->
   <ul>
-    <li><b>Fotos de comprovante:</b> apagadas automaticamente depois de alguns dias (padrão de 7 dias). O registro da entrega continua guardado.</li>
-    <li><b>Entregas, acertos e cadastros:</b> guardados enquanto a central precisar para os acertos financeiros e relatórios, ou até um pedido de exclusão.</li>
+    <li><b>Fotos de comprovante:</b> não são apagadas sozinhas. A central faz a limpeza pelo app, que sugere apagar as fotos com mais de 7 dias. Até essa limpeza, a foto continua guardada. O registro da entrega é mantido.</li>
+    <li><b>Última posição do entregador:</b> até ser substituída por uma nova ou até a exclusão da conta.</li>
+    <li><b>Mensagens e áudios:</b> não são apagados sozinhos. Ficam guardados até um pedido de exclusão.</li>
+    <li><b>Entregas, acertos e cadastros:</b> enquanto a central precisar para as entregas, os acertos financeiros e os relatórios, ou até um pedido de exclusão, com as exceções explicadas <a href="#excluir">abaixo</a>.</li>
   </ul>
 
   <h2>Segurança</h2>
-  <p>Os dados trafegam com criptografia (HTTPS). O acesso exige usuário e senha, e cada perfil só consegue ler o que lhe cabe, conforme descrito acima.</p>
+  <p>Os dados trafegam com criptografia (HTTPS). O acesso exige uma conta, e entregadores, comércios e clientes só usam o app depois que a central libera. As fotos e os áudios ficam em endereços com nomes aleatórios, difíceis de adivinhar, mas quem tiver o link consegue abrir o arquivo. Por isso, não compartilhe esses links.</p>
 
   <h2>Seus direitos (LGPD)</h2>
+  <!-- CONFIRMAR (Anderson): prazo de resposta de 15 dias, aqui e na parte de exclusão. -->
   <div class="caixa">
-    <p style="margin:0">Você pode pedir para ver, corrigir ou excluir seus dados, ou excluir sua conta, escrevendo para <a href="mailto:flycom.ap@gmail.com">flycom.ap@gmail.com</a>. Respondemos em até 15 dias. Entregadores e comércios também podem pedir diretamente à central.</p>
+    <p style="margin:0">Você pode pedir para ver, corrigir ou excluir seus dados, ou excluir sua conta, escrevendo para <a href="mailto:movvimais@gmail.com">movvimais@gmail.com</a>. Isso vale também para quem só recebeu uma entrega e não tem conta no app. Respondemos em até 15 dias.</p>
   </div>
 
   <h2 id="excluir">Como excluir sua conta e seus dados no Movvi+ Entregas</h2>
+  <p>Vale para todos os perfis: central, entregador, comércio e cliente. Você não precisa estar com o app instalado.</p>
+  <p><a class="botao" href="mailto:movvimais@gmail.com?subject=Excluir%20minha%20conta%20Movvi%2B%20Entregas&amp;body=Quero%20excluir%20minha%20conta%20e%20meus%20dados%20do%20Movvi%2B%20Entregas.%0A%0AMeu%20usu%C3%A1rio%20no%20app%3A%20%0AMeu%20nome%3A%20%0A">Pedir a exclusão por e-mail</a></p>
   <ol>
-    <li>Envie um e-mail para <a href="mailto:flycom.ap@gmail.com?subject=Excluir%20minha%20conta%20Movvi%2B%20Entregas">flycom.ap@gmail.com</a> com o assunto <b>"Excluir minha conta Movvi+ Entregas"</b>.</li>
-    <li>No e-mail, informe o seu <b>usuário</b> do app e o seu <b>nome</b>. Se quiser apagar só parte dos dados (por exemplo, um endereço ou telefone), diga quais.</li>
-    <li>Confirmamos o pedido e concluímos a exclusão em até <b>15 dias</b>. Você também pode pedir diretamente à central Movvi+.</li>
+    <li>Toque no botão acima ou envie um e-mail para <b>movvimais@gmail.com</b> com o assunto <b>"Excluir minha conta Movvi+ Entregas"</b>.</li>
+    <li>Informe o seu <b>usuário</b> do app e o seu <b>nome</b>. Nunca envie a sua senha. Se quiser apagar só parte dos dados (por exemplo, um endereço ou a chave Pix), diga quais.</li>
+    <li>Podemos fazer uma pergunta para confirmar que a conta é sua. Concluímos a exclusão em até <b>15 dias</b>.</li>
   </ol>
-  <p><b>O que é excluído:</b> a conta de acesso (usuário e senha), nome, telefone, endereços, cadastro de cliente, entregador ou comércio e as fotos ligadas a você.</p>
-  <p><b>O que pode ser mantido:</b> o registro das entregas já feitas e dos acertos de dinheiro (data, valores e taxas), sem o seu nome e contato, por até <b>5 anos</b>, para obrigações fiscais e financeiras. Fotos de comprovante já são apagadas sozinhas em cerca de 7 dias.</p>
+  <p><b>O que é excluído:</b> a conta de acesso (usuário e senha), nome, telefone, e-mail, endereços, chave Pix, última localização, dados do aparelho e dos avisos, mensagens e áudios, cadastro de cliente, entregador ou comércio e as fotos ligadas a você.</p>
+  <!-- CONFIRMAR (Anderson, de preferência com o contador): prazo de 5 anos e quais registros precisam ser mantidos. -->
+  <p><b>O que pode ser mantido:</b> o registro das entregas já feitas e dos acertos de dinheiro (data, valores e taxas), sem o seu nome e contato, por até <b>5 anos</b>, para obrigações fiscais e financeiras.</p>
 
   <h2>Mudanças nesta política</h2>
   <p>Se esta política mudar, a data no topo da página será atualizada.</p>
