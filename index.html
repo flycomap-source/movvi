@@ -8132,8 +8132,8 @@ function avisarPagoEntregador(entId,novos){
     let v=0; try{ v=valorFatEnt(novos); }catch(e){}
     const ds=novos.map(p=>p.data).filter(Boolean).sort(), dd=x=>x?x.split("-").reverse().slice(0,2).join("/"):"";
     const per=ds.length?(ds[0]===ds[ds.length-1]?"dia "+dd(ds[0]):dd(ds[0])+" a "+dd(ds[ds.length-1])):"";
-    const texto="💰 Pagamento feito! A central pagou "+fmt(v)+" de "+novos.length+(novos.length===1?" entrega":" entregas")+(per?" ("+per+")":"")+". Confira em Faturas.";
-    S.db.doc("recados/r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)).set({tipo:"aviso",pagamento:true,para:uid,paraNome:eq.nome||"",de:"Central",deUid:S.uid||"",texto,valor:Math.round(v*100)/100,criadoEm:new Date().toISOString()}).catch(()=>{});
+    const texto="💰 Pagamento recebido · Logística Movvi+ · "+fmt(v)+" — "+novos.length+(novos.length===1?" entrega":" entregas")+(per?" ("+per+")":"")+".";
+    S.db.doc("recados/r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)).set({tipo:"aviso",pagamento:true,para:uid,paraNome:eq.nome||"",de:"Logística Movvi+",deUid:S.uid||"",texto,valor:Math.round(v*100)/100,criadoEm:new Date().toISOString()}).catch(()=>{});
   }catch(e){}
 }
 async function marcarFatura(tipo,quem,f,itens,pago){
