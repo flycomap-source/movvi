@@ -7963,13 +7963,14 @@ async function calcularFatura(){
   const nome=com?(($("#fatQuem").selectedOptions[0]||{}).text||quem):(central()?nomeEnt(quem):"você");
   const marcar=async(itens,bt,txtOk)=>{
     const agora=new Date().toISOString(); bt.disabled=true; bt.textContent="Registrando…";
-    try{ await emParalelo(itens.filter(p=>!p[campo]),p=>comRetry(()=>S.db.doc(p._path).update({[campo]:agora,[campo.replace("Em","Por")]:S.uid||""}))); toast(txtOk); calcularFatura(); }
+    try{ const novos=itens.filter(p=>!p[campo]); await emParalelo(novos,p=>comRetry(()=>S.db.doc(p._path).update({[campo]:agora,[campo.replace("Em","Por")]:S.uid||""}))); if(!com) avisarPagoEntregador(quem,novos); toast(txtOk); calcularFatura(); }
     catch(e){ bt.disabled=false; toast("Não foi possível registrar ("+(e&&e.code||"erro")+")."); }
   };
   const marcarComo=async(w,bt,pago)=>{ bt.disabled=true; bt.textContent="Registrando…";
     try{ if(porSemana) await marcarFatura(fatTipo,quem,w.f,w.itens,pago);
       else { const por=campo.replace("Em","Por"), agora=new Date().toISOString();
-        await emParalelo(w.itens.filter(p=>pago?!p[campo]:p[campo]),p=>comRetry(()=>S.db.doc(p._path).update(pago?{[campo]:agora,[por]:S.uid||""}:{[campo]:"",[por]:""}))); } toast(pago?(com?"Recebido de ":"Pago a ")+nome:(com?"Marcado como não recebido":"Marcado como não pago")); calcularFatura(); }
+        const alvo=w.itens.filter(p=>pago?!p[campo]:p[campo]);
+        await emParalelo(alvo,p=>comRetry(()=>S.db.doc(p._path).update(pago?{[campo]:agora,[por]:S.uid||""}:{[campo]:"",[por]:""}))); if(pago && !com) avisarPagoEntregador(quem,alvo); } toast(pago?(com?"Recebido de ":"Pago a ")+nome:(com?"Marcado como não recebido":"Marcado como não pago")); calcularFatura(); }
     catch(e){ bt.disabled=false; toast("Não foi possível registrar ("+(e&&e.code||"erro")+")."); } };
   const confirma=(bt,texto,acao)=>{ let armado=false; const orig=bt.textContent;
     bt.addEventListener("click",()=>{ if(!armado){ armado=true; bt.textContent=texto; setTimeout(()=>{ if(armado){ armado=false; bt.textContent=orig; } },4000); return; } armado=false; acao(); }); };
@@ -8123,9 +8124,21 @@ async function emParalelo(lista,fn,n=12){
   await Promise.all(Array.from({length:Math.min(n,lista.length)},async()=>{ while(i<lista.length){ const x=lista[i++]; try{ await fn(x); }catch(e){ erros.push(e); } } }));
   if(erros.length) throw erros[0];
 }
+/* central marcou como pago ao entregador → recado para ele (aparece na hora se o app estiver aberto, ou quando abrir; também vai como notificação) */
+function avisarPagoEntregador(entId,novos){
+  try{
+    if(!central() || !entId || !novos || !novos.length) return;
+    const eq=(S.equipe||[]).find(e=>e.id===entId), uid=eq&&eq.uid; if(!uid) return;
+    let v=0; try{ v=valorFatEnt(novos); }catch(e){}
+    const ds=novos.map(p=>p.data).filter(Boolean).sort(), dd=x=>x?x.split("-").reverse().slice(0,2).join("/"):"";
+    const per=ds.length?(ds[0]===ds[ds.length-1]?"dia "+dd(ds[0]):dd(ds[0])+" a "+dd(ds[ds.length-1])):"";
+    const texto="💰 Pagamento feito! A central pagou "+fmt(v)+" de "+novos.length+(novos.length===1?" entrega":" entregas")+(per?" ("+per+")":"")+". Confira em Faturas.";
+    S.db.doc("recados/r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)).set({tipo:"aviso",pagamento:true,para:uid,paraNome:eq.nome||"",de:"Central",deUid:S.uid||"",texto,valor:Math.round(v*100)/100,criadoEm:new Date().toISOString()}).catch(()=>{});
+  }catch(e){}
+}
 async function marcarFatura(tipo,quem,f,itens,pago){
   const campo=tipo==="comercio"?"pagoComercioEm":"pagoEntregadorEm", por=campo.replace("Em","Por"), agora=new Date().toISOString();
-  if(pago) await emParalelo(itens.filter(p=>!p[campo]),p=>comRetry(()=>S.db.doc(p._path).update({[campo]:agora,[por]:S.uid||""})));
+  if(pago){ const novos=itens.filter(p=>!p[campo]); await emParalelo(novos,p=>comRetry(()=>S.db.doc(p._path).update({[campo]:agora,[por]:S.uid||""}))); if(tipo==="entregador") avisarPagoEntregador(quem,novos); }
   else await emParalelo(itens.filter(p=>p[campo]),p=>comRetry(()=>S.db.doc(p._path).update({[campo]:"",[por]:""})));
   await gravarDecisaoFat(tipo,quem,f,pago?"pago":"nao");
   S.fatDecis=Object.assign({},S.fatDecis,{[chaveFat(tipo,quem,f)]:{status:pago?"pago":"nao"}});
@@ -10158,7 +10171,8 @@ function mostrarRecado(r,semSom){
       b.addEventListener("click",()=>{ clearTimeout(timer); },true);
       slotTroco.append(b); }).catch(()=>{});
   }
-  const fixo=r.tipo==="alteracao";   // alteração feita pelo entregador: fica na tela até a central fechar
+  const fixo=r.tipo==="alteracao" || !!r.pagamento;   // alteração do entregador / aviso de pagamento: fica na tela até fechar
+  if(r.pagamento && S.modo==="entregador"){ try{ fogosArtificio(3000); }catch(e){} }
   timer=fixo?null:setTimeout(fechar,5000);
   card.addEventListener("pointerenter",()=>{ clearTimeout(timer); });
   card.addEventListener("pointerleave",()=>{ if(fixo) return; clearTimeout(timer); timer=setTimeout(fechar,2500); });
