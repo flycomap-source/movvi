@@ -2809,6 +2809,19 @@ async function excluirPedido(p,motivo){
   if((p._path||"").startsWith("abertos/")){ await guardarAberto(p,st); await recolherOfertas(p.id).catch(()=>{}); return; }
   await comRetry(()=>S.db.doc(p._path).update(comRegistro(p,"Pedido excluído · "+motivo,st)));
   espelharNaLoja(p,{status:"excluido",excluidoEm:st.excluidoEm});
+  avisarCancelEntregador(p,motivo,"excluída");
+}
+/* entrega que já estava com um entregador foi cancelada/excluída pela central (ou comércio): ele recebe o aviso com o motivo
+   (aparece na hora com o app aberto, ao abrir o app e fica na cartinha) */
+function avisarCancelEntregador(x,motivo,acao){
+  try{
+    if(S.modo==="entregador") return;              // foi ele mesmo quem excluiu
+    const entId=x.entregadorId || ((x._path||"").startsWith("entregas/")?"":"");
+    const eq=(S.equipe||[]).find(e=>e.id===entId); const uid=(eq&&eq.uid)||(((x._path||"").match(/^entregas\/([^/]+)\//)||[])[1])||"";
+    if(!uid || uid===S.uid) return;
+    const texto="🚫 Entrega "+(x.numero?"#"+x.numero+" ":"")+acao+" pela "+(central()?"central":"loja")+(x.cliente?" · "+x.cliente:"")+(x.coletaEmpresa?" ("+x.coletaEmpresa+")":"")+" · Motivo: "+String(motivo||"não informado").replace(/\s*\(por [^)]*\)\s*$/,"");
+    S.db.doc("recados/c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)).set({tipo:"aviso",cancelamento:true,para:uid,paraNome:(eq&&eq.nome)||"",de:central()?"Central":"Loja",deUid:S.uid||"",texto,pedidoPath:x._path||"",criadoEm:new Date().toISOString()}).catch(()=>{});
+  }catch(e){}
 }
 /* pedido que o comércio fez: cancelado/excluído pela central também sai de "a caminho" no app do comércio */
 function espelharNaLoja(x,st){
@@ -2938,6 +2951,7 @@ function abrirStatus(p){
             else if(x.pixTrocoPendente||x.trocoPendente) Object.assign(u,{pixTrocoPendente:false,pixTrocoValor:0,pixTrocoEnviadoEm:"",trocoDevido:0,trocoPendente:false,trocoResolvido:false}); }
           u=comRegistro(x,x.status==="entregue"&&rot!=="Cancelar pedido"?"Pedido reaberto: Entregue → "+rot:rot==="Cancelar pedido"?"Pedido cancelado":rot==="Em rota"?"Saiu para entrega (em rota)":rot==="Indo coletar"?"Status: indo coletar":"Status: "+rot,u);
           await comRetry(()=>S.db.doc(x._path).update(u)); if(ac) sync(x,ac);
+          if(rot==="Cancelar pedido") avisarCancelEntregador(x,motivoC,"cancelada");
           // central voltou uma entrega finalizada: o app do entregador apita (e avisa com o app fechado) para ele retornar ao endereço
           if(x.status==="entregue" && (rot==="Em rota"||rot==="Indo coletar")) avisarRetorno(x,rot).catch(()=>{});
           // reaberto: o aviso de "mandar troco/Pix" desse pedido na central não vale mais
@@ -10242,7 +10256,7 @@ function mostrarRecado(r,semSom){
       b.addEventListener("click",()=>{ clearTimeout(timer); },true);
       slotTroco.append(b); }).catch(()=>{});
   }
-  const fixo=r.tipo==="alteracao" || !!r.pagamento;   // alteração do entregador / aviso de pagamento: fica na tela até fechar
+  const fixo=r.tipo==="alteracao" || !!r.pagamento || !!r.cancelamento;   // alteração do entregador / aviso de pagamento: fica na tela até fechar
   if(r.pagamento && S.modo==="entregador"){ try{ fogosArtificio(3000); }catch(e){} }
   timer=fixo?null:setTimeout(fechar,5000);
   card.addEventListener("pointerenter",()=>{ clearTimeout(timer); });
