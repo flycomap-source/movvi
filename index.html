@@ -3029,6 +3029,7 @@ function statusCard(p){
   if(p.status==="entregue") return {t:"Finalizado",c:"var(--ok)"};
   if(p.status==="excluido") return {t:"Excluído",c:"#5F6285"};
   if(p.status==="cancelado"||p.status==="recusado") return {t:p.status==="recusado"?"Recusado":"Cancelado",c:"var(--bad)"};
+  if(comercio() && p.status==="solicitado" && p.emPreparo) return {t:"👨‍🍳 Em preparo",c:"#8d6e63"};
   if(comercio()) return {t:(STATUS_LOJA[p.status]||["Aguardando"])[0],c:(p.status==="aceita"||p.status==="a_caminho")?"var(--royal)":"var(--laranja)"};
   if(p.emRotaEm) return {t:"Em rota",c:"var(--royal)"};
   if(p.aceitoEm) return {t:"Indo coletar",c:"var(--royal)"};
@@ -3476,6 +3477,13 @@ function cartaoPedidoBase(p){
     }
     const hora=p.entregueEm?new Date(p.entregueEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"";
     if(entregue && selTempo(p)) acoes.append(selTempo(p));
+    if(p.status==="solicitado" && p.emPreparo && p._path){
+      const bp=h("button",{class:"btn",type:"button",style:"background:var(--ok);border-color:var(--ok);flex:1"},"✅ Pronto para entrega");
+      bp.addEventListener("click",async e=>{ e.stopPropagation(); bp.disabled=true; bp.textContent="Enviando…";
+        try{ await comRetry(()=>S.db.doc(p._path).update({emPreparo:false,prontoEm:new Date().toISOString()})); toast("Pedido pronto · enviado para entrega"); }
+        catch(er){ bp.disabled=false; bp.textContent="✅ Pronto para entrega"; toast("Não foi possível avisar ("+(er&&er.code||"erro")+")."); } });
+      acoes.append(bp); card.append(acoes); return card;
+    }
     if(!entregue) acoes.append(h("span",{class:"muted",style:"font-size:13px;flex:1",text: p.status==="aceita" ? "Entregador indo coletar seu pedido" : p.status==="a_caminho" ? "Entregador em rota" : p.status==="recusado" ? "A central não pôde atender este pedido" : "Aguardando um entregador aceitar"}));
     card.append(acoes);
     return card;
@@ -3552,14 +3560,18 @@ function cartaoPedidoBase(p){
    aceites/<id>                          quem aceitou primeiro (sem endereço nem cliente)          */
 const lojaUidDe = p => p.lojaUid!==undefined ? p.lojaUid : ((p._path||"").startsWith("lojas/") ? p._path.split("/")[1] : "");
 function cartaoSolicitacaoLoja(p){
-  const sel=h("select",{class:"inp",id:"des-"+p.id,"aria-label":"Entregador"},h("option",{value:"",text:"Escolher entregador"}),
-    ...ativos().map(e=>h("option",{value:e.id,text:rotEnt(e)+(e.uid?"":" (sem acesso ao app)")})));
+  const sel=h("select",{class:"inp",id:"des-"+p.id,"aria-label":"Entregador"},h("option",{value:"",text:p.emPreparo?(p.entregadorPre?"Vai para: "+nomeEnt(p.entregadorPre):"Escolher para quem vai"):"Escolher entregador"}),
+    ...ativos().map(e=>h("option",{value:e.id,text:rotEnt(e)+(e.uid?"":" (sem acesso ao app)")})),
+    ...(p.emPreparo&&p.entregadorPre?[h("option",{value:"__todos",text:"↩ Liberar para todos quando ficar pronto"})]:[]));
   const bt=h("button",{class:"btn",type:"button"},"Designar");
   const rotRec=(p._path||"").startsWith("abertos/")?"Cancelar":"Recusar";
   const rec=h("button",{class:"btn sec",type:"button"},rotRec);
   sel.addEventListener("change",async()=>{
     if(!sel.value) return;
     sel.disabled=true;
+    // em preparo: só guarda para quem vai; o entregador só vê quando o comércio marcar "Pronto para entrega"
+    if(p.emPreparo){ try{ const v=sel.value==="__todos"?"":sel.value; await comRetry(()=>S.db.doc(p._path).update({entregadorPre:v})); toast(v?"Quando ficar pronto, vai para "+nomeEnt(v):"Quando ficar pronto, vai para todos"); }
+      catch(e){ toast("Não foi possível salvar ("+(e&&e.code||"erro")+")."); } sel.disabled=false; return; }
     try{ const r=await designar(p,sel.value); if(r) toast("Entrega designada para "+nomeEnt(sel.value)); else { sel.disabled=false; sel.value=""; } }
     catch(e){ sel.disabled=false; sel.value=""; toast("Não foi possível designar ("+(e&&e.code||"erro")+")."); }
   });
@@ -3592,7 +3604,7 @@ function cartaoSolicitacaoLoja(p){
     // segue as mesmas colunas escolhidas em ⚙ Colunas
     const cols=estiloColunas(), C={};
     const faz=(k,fn)=>{ if(cols.includes(k)) C[k]=fn(); };
-    faz("sit",()=>h("span",{class:"c"},h("span",{class:"badge-l",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)")+";display:inline-block",text:!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguard. Pix"):p.publicado?"Aguardando":"Enviando…"})));
+    faz("sit",()=>h("span",{class:"c"},h("span",{class:"badge-l",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)")+";display:inline-block",text:p.emPreparo?("👨‍🍳 Em preparo"+(p.entregadorPre?" · "+nomeEnt(p.entregadorPre):"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguard. Pix"):p.publicado?"Aguardando":"Enviando…"})));
     faz("hora",()=>cel((p.data!==hoje()?diaCurto(p.data)+" ":"")+hora,"num"));
     faz("coleta",()=>h("span",{class:"c",title:p.coletaEmpresa||p.coletaEndereco||""},h("b",{text:p.coletaEmpresa||p.coletaEndereco||"—"}),(p.numero&&!cols.includes("pedido"))?h("span",{class:"sub num",text:"#"+p.numero}):null));
     faz("pedido",()=>cel(p.numero?"#"+p.numero:"","num forte"));
@@ -3622,7 +3634,7 @@ function cartaoSolicitacaoLoja(p){
   return h("div",{class:"solic-loja",style:"border-color:var(--laranja)"},
     colunaAoLado(rotaC?blocoRota({coletaEmpresa:p.coletaEmpresa,coletaEndereco:p.coletaEndereco}):blocoRota(p),
       colunaEnt(h("span",{class:"muted num",style:"font-size:8.5px;line-height:1",text:espera!==null?"pedido há "+fmtMin(espera):""}),
-        h("span",{class:"ped-badge",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)"),text:rotaC?"Rota · "+nC+" entregas":!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguardando Pix"):(p.publicado?"Disponível":"Enviando…")}),ganhoC)),
+        h("span",{class:"ped-badge",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)"),text:rotaC?"Rota · "+nC+" entregas":p.emPreparo?("👨‍🍳 Em preparo"+(p.entregadorPre?" · vai para "+nomeEnt(p.entregadorPre):"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguardando Pix"):(p.publicado?"Disponível":"Enviando…")}),ganhoC)),
     rotaC?listaParadas(p.paradas):null,
     p.busca&&!buscaLiberada(p)?botaoPixBusca(p,false):null,
     h("div",{class:"meta"},p.busca?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🛍 Busca aí"+(p.buscaPixAvisado&&!buscaLiberada(p)?" · cliente diz que pagou":"")}):null,p.tipoServico==="transferencia"?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🔁 Transferência / Receita"}):null,(rotaC||p.tipoServico==="transferencia")?null:pillPag(p),h("span",{class:"quem-ped",text:"Pedido "+(p.data!==hoje()?diaCurto(p.data)+" ":"")+(hora?"às "+hora:"")})),
@@ -3988,7 +4000,10 @@ function assinarCentralExtras(){
           // Busca aí: ganha número do pedido; só vai para os entregadores depois que a central confirma o Pix da taxa
           if(p.busca && !p.numero && !S.numerandoBusca?.[p.id]){ (S.numerandoBusca=S.numerandoBusca||{})[p.id]=1;
             proximoNumero(1).then(n=>S.db.doc(p._path).update({numero:String(n).padStart(6,"0")})).catch(()=>{ delete S.numerandoBusca[p.id]; }); }
-          if(!buscaLiberada(p)){ if(ch.type==="added" && !primeira) novoPedido(p.buscaPixAvisado?"Busca aí: cliente pagou o Pix, confira":"Novo pedido no Busca aí"); else if(ch.type==="modified" && p.buscaPixAvisado && !(S.buscaAvisou=S.buscaAvisou||new Set()).has(p.id) && S.buscaAvisou.add(p.id)) novoPedido("Busca aí: "+(p.cliente||"cliente")+" avisou que pagou o Pix"); }
+          if(p.emPreparo){ if(ch.type==="added" && !primeira) novoPedido("Novo pedido em preparo · "+(p.coletaEmpresa||c.nome)); }
+          else if(p.entregadorPre && !p.publicado && !(S.designandoPre=S.designandoPre||{})[p.id]){ S.designandoPre[p.id]=1;
+            designar(p,p.entregadorPre).then(()=>toast("Pedido pronto · enviado para "+nomeEnt(p.entregadorPre))).catch(e=>{ delete S.designandoPre[p.id]; console.warn("designar pre",e); }); }
+          else if(!buscaLiberada(p)){ if(ch.type==="added" && !primeira) novoPedido(p.buscaPixAvisado?"Busca aí: cliente pagou o Pix, confira":"Novo pedido no Busca aí"); else if(ch.type==="modified" && p.buscaPixAvisado && !(S.buscaAvisou=S.buscaAvisou||new Set()).has(p.id) && S.buscaAvisou.add(p.id)) novoPedido("Busca aí: "+(p.cliente||"cliente")+" avisou que pagou o Pix"); }
           else if(ch.type==="modified" || !p.publicado) publicarOferta(p).catch(e=>console.warn("publicar",e));
         }
       });
@@ -6047,6 +6062,7 @@ function abrirEntregaRapida(){
       const d={numero,data:hoje(),coletaEmpresa:S.euNome,coletaEndereco:S.euEndereco||"",cliente,telefone:telComDDD(telefone),clienteCodigo:codigo,endereco,bairro,
         pagamento:"pix",valorDinheiro:0,valorNota:0,valorCartao:0,trocoPara:0,pegarReceita:false,produtosReceita:[],obs:"",
         tipoServico:"entrega",taxaCobrada:taxaBairroDelivery(bairro),taxaBairro:true,adicionais:0,
+        ...(ehDelivery(S.euNome)?{emPreparo:true}:{}),
         status:"solicitado",acertado:false,criadoEm:agora,criadoPor:S.uid||"",
         registros:[{quem:quemAltera(),usuario:meuUsuario(),uid:S.uid||"",acao:"Lançou manual",em:agora}]};
       await comRetry(()=>S.db.collection(colDe("")).add(d));
@@ -6925,8 +6941,9 @@ function abrirPedido(p,arquivoComanda,pre){
     try{
       const destino=colDe(entId);
       if(novo && comercio()){
-        await comRetry(()=>S.db.collection(destino).add({...dados,status:"solicitado",acertado:false,criadoEm:new Date().toISOString(),criadoPor:S.uid||""}));
-        toast("Pedido enviado aos entregadores");
+        const prep=ehDelivery(S.euNome);
+        await comRetry(()=>S.db.collection(destino).add({...dados,...(prep?{emPreparo:true}:{}),status:"solicitado",acertado:false,criadoEm:new Date().toISOString(),criadoPor:S.uid||""}));
+        toast(prep?"Pedido lançado · em preparo. Toque em \"Pronto para entrega\" quando estiver pronto":"Pedido enviado aos entregadores");
       }else if(novo && central() && fRota.value){
         const r=rotasDisponiveis().find(x=>x.id===fRota.value);
         if(!r) throw {code:"rota_nao_encontrada"};
