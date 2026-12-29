@@ -3151,7 +3151,7 @@ function rodapePag(p){
     h("div",{style:"display:flex;flex-direction:column;gap:1px"},
       h("span",{class:"muted",style:"font-size:13px"},"Pedido ",h("b",{class:"ped-nro num",text:p.numero?"#"+p.numero:"—"}),
         p.pedidoComercio?h("span",null," · Pedido da empresa ",h("b",{class:"num",style:"color:var(--royal)",text:String(p.pedidoComercio)})):null),
-      p.localizador?botaoLocalizador(p):null,
+      p.localizador?(p.status==="entregue"?h("span",{style:"font-size:13px;font-weight:800;color:"+(p.codigoIfood?"var(--ok)":"var(--bad)"),text:p.codigoIfood?"✅ Finalizado com o código "+p.codigoIfood+" · iFood "+p.localizador:"⚠️ Finalizado sem o código do iFood · "+p.localizador}):botaoLocalizador(p)):null,
       linhaVendedor(p),
       ((p.status==="cancelado"||p.status==="excluido"||p.status==="recusado") && p.motivoCancel)?h("span",{style:"font-size:13px;color:var(--bad);font-weight:700",text:"🚫 Motivo: "+p.motivoCancel}):null,
       (()=>{ // pedido com troco: mostra o valor cheio (o que o cliente paga em dinheiro) para facilitar a conferência
@@ -3228,6 +3228,8 @@ function celCliente(p,extra){
 /* coluna "Pedido da empresa" na lista do computador: também mostra o localizador do iFood (toque copia) */
 function celPedEmp(p,cel){
   if(!p.localizador) return cel(p.pedidoComercio?String(p.pedidoComercio):"—","num forte");
+  if(p.status==="entregue") return h("span",{class:"c num",style:"display:flex;flex-direction:column;gap:2px;align-items:flex-start"},p.pedidoComercio?h("b",{text:String(p.pedidoComercio)}):null,
+    h("span",{style:"font-size:11.5px;font-weight:800;color:"+(p.codigoIfood?"var(--ok)":"var(--bad)"),text:p.codigoIfood?"✅ cód. "+p.codigoIfood:"⚠️ sem código"}));
   const cod=String(p.localizador);
   const b=h("button",{type:"button",title:"Localizador iFood · toque para copiar",style:"border:1.5px solid #ea1d2c;background:#fff5f5;color:#b3131f;border-radius:7px;padding:1px 5px;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis"},"📋 "+cod);
   b.addEventListener("click",async e=>{ e.stopPropagation(); try{ await navigator.clipboard.writeText(cod); toast("Localizador "+cod+" copiado"); }catch(er){ prompt("Copie o localizador:",cod); } });
@@ -7099,6 +7101,13 @@ function abrirConfirmacao(p,op){
     h("span",{class:"muted",style:"font-size:12px",text:"Se o valor estiver errado (ex.: R$ 0,01), corrija aqui."}));
   const fObsFin=h("textarea",{class:"inp",id:"fObsFin",rows:2,style:"resize:vertical;min-height:52px",placeholder:"Alguma coisa a informar? Ex.: deixei com o porteiro, cliente pagou parte em dinheiro…"});
   const blocoObsFin=h("div",{class:"campo"},h("label",{for:"fObsFin",text:"Observações (opcional)"}),fObsFin);
+  // iFood: código de confirmação que o cliente passou (o mesmo digitado na página do iFood)
+  const fCodIf=h("input",{class:"inp num",id:"fCodIf",inputmode:"numeric",autocomplete:"off",maxlength:8,placeholder:"Ex.: 1234",style:"font-size:20px;font-weight:800;letter-spacing:3px;text-align:center"});
+  const chkSemCod=h("input",{type:"checkbox",id:"fSemCodIf"});
+  const blocoCodIf=p.localizador?h("div",{class:"painel",style:"gap:6px;border-color:#ea1d2c"},
+    h("label",{for:"fCodIf",style:"font-weight:800",text:"Código de confirmação do iFood"}),
+    h("span",{class:"muted",style:"font-size:12px",text:"O código que o cliente passou e você confirmou na página do iFood."}),fCodIf,
+    h("label",{for:"fSemCodIf",style:"display:flex;gap:8px;align-items:center;font-size:13px"},chkSemCod,"Cliente não passou o código")):null;
   const segPag=h("div",{class:"seg",role:"group","aria-label":"Forma de pagamento recebida"},
     ...Object.keys(PAG).map(k=>btsPag[k]=h("button",{type:"button","aria-pressed":String(formaRec===k),onclick:()=>{formaRec=k;atPag();}},PAG[k])));
   function atPag(){
@@ -7232,7 +7241,7 @@ function abrirConfirmacao(p,op){
   else atuBotoesDin();
   abrirSheet.aoFechar=()=>{ try{ sessionStorage.removeItem("movvi.finalizando"); }catch(e){} };
   const fechar=abrirSheet(transf?"Finalizar transferência":"Finalizar entrega",
-    transf?[resumo,blocoTransf,box,blocoAd,blocoObsFin,msg,linhaOk]:[resumo,blocoReceita,blocoPag,blocoObsFin,blocoAd,blocoDinParc,msg,linhaOk]);
+    transf?[resumo,blocoTransf,box,blocoAd,blocoObsFin,msg,linhaOk]:[resumo,blocoCodIf,blocoReceita,blocoPag,blocoObsFin,blocoAd,blocoDinParc,msg,linhaOk]);
   if(op&&op.direto){   // finaliza na hora: a tela fica escondida e só aparece se faltar alguma coisa
     const veu=[...document.querySelectorAll(".veu")].pop(); if(veu) veu.style.opacity="0";
     toast("Finalizando…"); setTimeout(()=>ok.click(),0);
@@ -7259,6 +7268,7 @@ function abrirConfirmacao(p,op){
     if(p.pegarReceita && pegouReceita==="pend" && motivoRec==="buscar" && !recObs.value.trim()){ msg.hidden=false; msg.textContent="Digite o endereço onde vai buscar a receita."; recObs.focus(); return; }
     if(!trocoBox.hidden && !trocoEscolha){ msg.hidden=false; msg.textContent="Responda se você deu o troco ao cliente."; return; }
     if(formaRec==="convenio" && !chkNota.checked){ msg.hidden=false; msg.textContent="Confirme que o cliente assinou a nota."; return; }
+    if(blocoCodIf && !chkSemCod.checked && fCodIf.value.replace(/\D/g,"").length<4){ msg.hidden=false; msg.textContent="Digite o código de confirmação do iFood que o cliente passou (ou marque que ele não passou)."; fCodIf.focus(); return; }
     if(pedeEscolhaDin() && !escolhaDin){ abrirEscolhaDin(); return; }
     ok.disabled=true;
     let fotoId=null, falhaFoto=null;
@@ -7287,6 +7297,7 @@ function abrirConfirmacao(p,op){
     if(fotoId) upd.fotoId=fotoId;
     if(formaRec!=="dinheiro" && !transf && num(fDinParc.value)>0){ upd.dinheiroParcial=num(fDinParc.value); upd.dinheiroCom="loja"; upd.dinheiroDevolvido=false; }
     if(fObsFin.value.trim()) upd.obsFinalizacao=fObsFin.value.trim();
+    if(blocoCodIf){ if(chkSemCod.checked) upd.ifoodSemCodigo=true; else upd.codigoIfood=fCodIf.value.replace(/\D/g,""); }
     if(!blocoPix.hidden && (fPixChave.value.trim()||fPixNome.value.trim())){
       const rec = valorEditado!==null ? valorEditado : valRec;
       Object.assign(upd,{pixClienteChave:fPixChave.value.trim(),pixClienteNome:fPixNome.value.trim(),
@@ -7405,6 +7416,7 @@ function abrirDetalhes(p){
   add("Pedido",p.numero?"#"+p.numero:"");
   add("Pedido da empresa",p.pedidoComercio?String(p.pedidoComercio):"",true);
   add("Localizador iFood",p.localizador?String(p.localizador):"",true);
+  add("Código de confirmação iFood",p.codigoIfood?String(p.codigoIfood):(p.ifoodSemCodigo?"Cliente não passou o código":""),true);
   add((p.status==="excluido"?"Motivo da exclusão":"Motivo do cancelamento"),(p.status==="cancelado"||p.status==="excluido"||p.status==="recusado")?(p.motivoCancel||""):"");
   add("Data",p.data?diaCurto(p.data):"");
   add("Coleta",p.coletaEndereco);
