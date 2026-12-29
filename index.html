@@ -2776,10 +2776,38 @@ async function guardarAberto(p,st){
   await comRetry(()=>S.db.doc("pedidos/"+p.id).set({...resto,data:p.data||hoje(),...st}));
   await comRetry(()=>S.db.doc(p._path).delete());
 }
-async function excluirPedido(p){
-  const st={status:"excluido",excluidoEm:new Date().toISOString(),excluidoPor:S.uid||"",statusAntes:p.status||""};
+/* motivo obrigatório para cancelar/excluir pedido (janela própria, por cima de qualquer tela). Resolve com o texto ou null se desistir. */
+const MOTIVOS_CANCEL=["Lancei errado","Pedido duplicado","Cliente desistiu","Comércio cancelou","Cliente não atendeu / não estava","Endereço errado ou não encontrado","Cliente vai buscar na loja"];
+function pedirMotivo(titulo,acao){
+  return new Promise(ok=>{
+    let escolhido="";
+    const txt=h("textarea",{class:"inp",rows:2,id:"motivoTxt",placeholder:"Explique o que aconteceu (obrigatório se escolher Outro)"});
+    const erro=h("div",{class:"aviso",hidden:true});
+    const chips=h("div",{style:"display:flex;flex-wrap:wrap;gap:6px"},...MOTIVOS_CANCEL.concat(["Outro"]).map(m=>{ const c=h("button",{type:"button",class:"chip",style:"font-size:13px;padding:6px 10px","aria-pressed":"false"},m);
+      c.addEventListener("click",()=>{ escolhido=m; chips.querySelectorAll("button").forEach(x=>{ const on=x===c; x.setAttribute("aria-pressed",String(on)); x.style.background=on?"var(--royal)":""; x.style.color=on?"#fff":""; }); if(m==="Outro") txt.focus(); });
+      return c; }));
+    const conf=h("button",{class:"btn full",type:"button",style:"background:var(--bad);border-color:var(--bad)"},acao||"Confirmar");
+    const volta=h("button",{class:"btn sec full",type:"button"},"Voltar");
+    const fundo=h("div",{style:"position:fixed;inset:0;z-index:10050;background:rgba(10,15,40,.55);display:flex;align-items:flex-end;justify-content:center"},
+      h("div",{role:"dialog","aria-modal":"true","aria-label":titulo,style:"background:var(--bg,#fff);color:var(--ink,#111);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;max-height:90vh;overflow:auto"},
+        h("b",{style:"font-size:18px",text:titulo}),h("span",{class:"muted",style:"font-size:13px",text:"Motivo (obrigatório) — fica registrado no pedido e aparece no relatório."}),
+        chips,txt,erro,conf,volta));
+    const fim=v=>{ fundo.remove(); ok(v); };
+    volta.addEventListener("click",()=>fim(null));
+    fundo.addEventListener("click",e=>{ if(e.target===fundo) fim(null); });
+    conf.addEventListener("click",()=>{ const extra=txt.value.trim();
+      if(!escolhido && !extra){ erro.hidden=false; erro.textContent="Escolha um motivo."; return; }
+      if(escolhido==="Outro" && !extra){ erro.hidden=false; erro.textContent="Escreva o motivo."; return; }
+      const quem=central()?"central":comercio()?"comércio":"entregador";
+      fim(((escolhido&&escolhido!=="Outro")?escolhido:"")+((escolhido&&escolhido!=="Outro"&&extra)?" — ":"")+extra+" (por "+quem+")"); });
+    document.body.append(fundo);
+  });
+}
+async function excluirPedido(p,motivo){
+  if(!motivo){ motivo=await pedirMotivo("Por que excluir este pedido?","Excluir pedido"); if(!motivo) return false; }
+  const st={status:"excluido",excluidoEm:new Date().toISOString(),excluidoPor:S.uid||"",statusAntes:p.status||"",motivoCancel:motivo};
   if((p._path||"").startsWith("abertos/")){ await guardarAberto(p,st); await recolherOfertas(p.id).catch(()=>{}); return; }
-  await comRetry(()=>S.db.doc(p._path).update(comRegistro(p,"Pedido excluído",st)));
+  await comRetry(()=>S.db.doc(p._path).update(comRegistro(p,"Pedido excluído · "+motivo,st)));
   espelharNaLoja(p,{status:"excluido",excluidoEm:st.excluidoEm});
 }
 /* pedido que o comércio fez: cancelado/excluído pela central também sai de "a caminho" no app do comércio */
@@ -2891,10 +2919,13 @@ function abrirStatus(p){
         return;
       }
       if(rot===atual) { fechar(); return; }
+      let motivoC="";
+      if(rot==="Cancelar pedido"){ motivoC=await pedirMotivo("Por que cancelar este pedido?","Cancelar pedido"); if(!motivoC) return; }
       b.disabled=true;
       try{
         for(const x of grupo){
           let u=upd;
+          if(motivoC) u={...upd,motivoCancel:motivoC};
           if(rot==="Entregue"){
             if(x.status==="entregue") continue;
             const t=agora();
@@ -3121,6 +3152,7 @@ function rodapePag(p){
         p.pedidoComercio?h("span",null," · Pedido da empresa ",h("b",{class:"num",style:"color:var(--royal)",text:String(p.pedidoComercio)})):null),
       p.localizador?botaoLocalizador(p):null,
       linhaVendedor(p),
+      ((p.status==="cancelado"||p.status==="excluido"||p.status==="recusado") && p.motivoCancel)?h("span",{style:"font-size:13px;color:var(--bad);font-weight:700",text:"🚫 Motivo: "+p.motivoCancel}):null,
       (()=>{ // pedido com troco: mostra o valor cheio (o que o cliente paga em dinheiro) para facilitar a conferência
         const cheio = p.pagamento==="dinheiro" && S.modo!=="entregador" ? Math.max(num(p.trocoPara), e && num(p.trocoDevolver)>0 ? dinheiroDoPedido(p) : 0) : 0;   // entregador vê o total com troco só ao finalizar
         const temTroco = cheio>v+0.009;
@@ -3534,11 +3566,13 @@ function cartaoSolicitacaoLoja(p){
   let armado=false;
   rec.addEventListener("click",async()=>{
     if(!armado){ armado=true; rec.textContent="Toque de novo"; setTimeout(()=>{armado=false;rec.textContent=rotRec;},3000); return; }
+    armado=false; rec.textContent=rotRec;
+    const motivoR=await pedirMotivo(p._path.startsWith("abertos/")?"Por que cancelar este pedido?":"Por que recusar este pedido?",p._path.startsWith("abertos/")?"Cancelar pedido":"Recusar pedido"); if(!motivoR) return;
     try{
-      if(p._path.startsWith("abertos/")){ await guardarAberto(p,{status:"cancelado",canceladoEm:new Date().toISOString(),canceladoPor:S.uid||""}); await recolherOfertas(p.id); toast("Pedido cancelado · fica em Entregas canceladas"); }
+      if(p._path.startsWith("abertos/")){ await guardarAberto(p,{status:"cancelado",canceladoEm:new Date().toISOString(),canceladoPor:S.uid||"",motivoCancel:motivoR}); await recolherOfertas(p.id); toast("Pedido cancelado · fica em Entregas canceladas"); }
       else { await comRetry(()=>S.db.doc(p._path).update({status:"recusado"}));
         // guarda uma cópia como cancelada, para aparecer em Entregas canceladas e no relatório
-        { const {id,_path,...resto}=p; await S.db.doc("pedidos/"+p.id).set({...resto,data:p.data||hoje(),status:"cancelado",canceladoEm:new Date().toISOString(),canceladoPor:S.uid||"",motivoCancel:"Recusado pela central"}).catch(()=>{}); }
+        { const {id,_path,...resto}=p; await S.db.doc("pedidos/"+p.id).set({...resto,data:p.data||hoje(),status:"cancelado",canceladoEm:new Date().toISOString(),canceladoPor:S.uid||"",motivoCancel:"Recusado pela central · "+motivoR}).catch(()=>{}); }
         await recolherOfertas(p.id); toast("Pedido recusado · fica em Entregas canceladas"); }
     }catch(e){ toast("Não foi possível concluir."); }
   });
@@ -5489,7 +5523,7 @@ function abrirOrdemEntregas(ent,op){
       erro,sim,h("button",{class:"btn sec full",type:"button",onclick:()=>fecharC()},"Não, manter")]);
     sim.addEventListener("click",async()=>{
       sim.disabled=true; sim.textContent="Excluindo…";
-      try{ await excluirPedido(p);
+      try{ if((await excluirPedido(p))===false){ sim.disabled=false; sim.textContent="Sim, excluir a entrega"; return; }
         itens=itens.filter(x=>x.id!==p.id); delete nums[p.id]; delete numsCol[p.id];
         total=base+itens.length; Object.keys(nums).forEach(k=>{ if(nums[k]>total) delete nums[k]; }); Object.keys(numsCol).forEach(k=>{ if(numsCol[k]>total) delete numsCol[k]; });
         fecharC(); toast("Entrega excluída"); desenhar();
@@ -6794,7 +6828,7 @@ function abrirPedido(p,arquivoComanda,pre){
     let armado=false;
     del.addEventListener("click",async()=>{
       if(!armado){ armado=true; del.textContent="Toque de novo para excluir"; setTimeout(()=>{armado=false;del.textContent="Excluir pedido";},3000); return; }
-      try{ await excluirPedido(p); fechar(); toast("Pedido excluído · fica em Entregas excluídas"); }catch(e){ msg.hidden=false; msg.textContent="Não foi possível excluir ("+(e&&e.code||"erro")+")."; }
+      try{ if((await excluirPedido(p))===false){ armado=false; del.textContent="Excluir pedido"; return; } fechar(); toast("Pedido excluído · fica em Entregas excluídas"); }catch(e){ msg.hidden=false; msg.textContent="Não foi possível excluir ("+(e&&e.code||"erro")+")."; }
     });
     corpo.push(del);
   }
@@ -7354,6 +7388,7 @@ function abrirDetalhes(p){
   add("Pedido",p.numero?"#"+p.numero:"");
   add("Pedido da empresa",p.pedidoComercio?String(p.pedidoComercio):"",true);
   add("Localizador iFood",p.localizador?String(p.localizador):"",true);
+  add((p.status==="excluido"?"Motivo da exclusão":"Motivo do cancelamento"),(p.status==="cancelado"||p.status==="excluido"||p.status==="recusado")?(p.motivoCancel||""):"");
   add("Data",p.data?diaCurto(p.data):"");
   add("Coleta",p.coletaEndereco);
   add("Código do cliente",p.clienteCodigo);
