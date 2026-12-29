@@ -3204,11 +3204,15 @@ function celPedEmp(p,cel){
 /* iFood: localizador com botão de copiar (o entregador cola/digita quando liga para a central do iFood) */
 function botaoLocalizador(p){
   const cod=String(p.localizador||"");
-  const b=h("button",{type:"button",title:"Copiar o localizador",style:"display:inline-flex;align-items:center;gap:6px;align-self:flex-start;border:1.5px solid #ea1d2c;background:#fff5f5;color:#b3131f;border-radius:10px;padding:5px 10px;font-weight:800;font-size:14px;cursor:pointer;margin-top:3px"},
+  const b=h("button",{type:"button",title:"Copiar o localizador",style:"display:inline-flex;align-items:center;gap:6px;border:1.5px solid #ea1d2c;background:#fff5f5;color:#b3131f;border-radius:10px;padding:5px 10px;font-weight:800;font-size:14px;cursor:pointer"},
     "📋 Localizador iFood ",h("b",{class:"num",style:"font-size:16px",text:cod}),h("span",{style:"font-size:12px;font-weight:700;opacity:.8",text:"copiar"}));
   b.addEventListener("click",async e=>{ e.stopPropagation(); try{ await navigator.clipboard.writeText(cod); toast("Localizador "+cod+" copiado"); }catch(er){ prompt("Copie o localizador:",cod); } });
-  return b;
+  // abre a página de confirmação de entrega própria do iFood já com o localizador copiado: é só colar e digitar o código do cliente
+  const conf=h("a",{href:IFOOD_CONFIRMA,target:"_blank",rel:"noopener",title:"Confirmar a entrega no iFood",style:"display:inline-flex;align-items:center;gap:6px;border:1.5px solid #ea1d2c;background:#ea1d2c;color:#fff;border-radius:10px;padding:5px 10px;font-weight:800;font-size:14px;text-decoration:none"},"✅ Confirmar no iFood");
+  conf.addEventListener("click",e=>{ e.stopPropagation(); try{ navigator.clipboard.writeText(cod).then(()=>toast("Localizador "+cod+" copiado · cole na página e digite o código do cliente"),()=>{}); }catch(er){} });
+  return h("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:3px"},b,conf);
 }
+const IFOOD_CONFIRMA="https://confirmacao-entrega-propria.ifood.com.br/";
 /* observação do entregador: cartinha amarela (central e comércio) */
 function verObsEntregador(p){
   abrirSheet("✉️ Observação do entregador",[
@@ -7062,7 +7066,7 @@ function abrirConfirmacao(p,op){
   const btMudarPag=h("button",{class:"btn sec full",type:"button"},"Mudar a forma de pagamento");
   btMudarPag.addEventListener("click",()=>{ boxMudarPag.hidden=false; btMudarPag.hidden=true; atPag(); });
   const blocoPag=h("div",{style:"display:flex;flex-direction:column;gap:8px"},
-    infoValor,blocoQuanto,blocoCorr,box,boxMudarPag,campoVal,trocoBox,blocoPix,avisoPag,blocoNota);
+    p.localizador?botaoLocalizador(p):null,infoValor,blocoQuanto,blocoCorr,box,boxMudarPag,campoVal,trocoBox,blocoPix,avisoPag,blocoNota);
   atPag();
   const ok=h("button",{class:"btn full",type:"button"},"Finalizar entrega");
   let pegouReceita=null, motivoRec="";
