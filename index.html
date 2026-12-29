@@ -3151,7 +3151,7 @@ function rodapePag(p){
     h("div",{style:"display:flex;flex-direction:column;gap:1px"},
       h("span",{class:"muted",style:"font-size:13px"},"Pedido ",h("b",{class:"ped-nro num",text:p.numero?"#"+p.numero:"—"}),
         p.pedidoComercio?h("span",null," · Pedido da empresa ",h("b",{class:"num",style:"color:var(--royal)",text:String(p.pedidoComercio)})):null),
-      p.localizador?(p.status==="entregue"?h("span",{style:"font-size:13px;font-weight:800;color:"+(p.codigoIfood?"var(--ok)":"var(--bad)"),text:p.codigoIfood?"✅ Finalizado com o código "+p.codigoIfood+" · iFood "+p.localizador:"⚠️ Finalizado sem o código do iFood · "+p.localizador}):botaoLocalizador(p)):null,
+      p.localizador?(p.status==="entregue"?h("span",{style:"font-size:13px;font-weight:800;color:var(--ok)",text:"✅ Finalizado com código · iFood "+p.localizador}):botaoLocalizador(p)):null,
       linhaVendedor(p),
       ((p.status==="cancelado"||p.status==="excluido"||p.status==="recusado") && p.motivoCancel)?h("span",{style:"font-size:13px;color:var(--bad);font-weight:700",text:"🚫 Motivo: "+p.motivoCancel}):null,
       (()=>{ // pedido com troco: mostra o valor cheio (o que o cliente paga em dinheiro) para facilitar a conferência
@@ -3229,7 +3229,7 @@ function celCliente(p,extra){
 function celPedEmp(p,cel){
   if(!p.localizador) return cel(p.pedidoComercio?String(p.pedidoComercio):"—","num forte");
   if(p.status==="entregue") return h("span",{class:"c num",style:"display:flex;flex-direction:column;gap:2px;align-items:flex-start"},p.pedidoComercio?h("b",{text:String(p.pedidoComercio)}):null,
-    h("span",{style:"font-size:11.5px;font-weight:800;color:"+(p.codigoIfood?"var(--ok)":"var(--bad)"),text:p.codigoIfood?"✅ cód. "+p.codigoIfood:"⚠️ sem código"}));
+    h("span",{style:"font-size:11.5px;font-weight:800;color:var(--ok)",text:"✅ com código"}));
   const cod=String(p.localizador);
   const b=h("button",{type:"button",title:"Localizador iFood · toque para copiar",style:"border:1.5px solid #ea1d2c;background:#fff5f5;color:#b3131f;border-radius:7px;padding:1px 5px;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis"},"📋 "+cod);
   b.addEventListener("click",async e=>{ e.stopPropagation(); try{ await navigator.clipboard.writeText(cod); toast("Localizador "+cod+" copiado"); }catch(er){ prompt("Copie o localizador:",cod); } });
@@ -3244,7 +3244,10 @@ function botaoLocalizador(p){
   b.addEventListener("click",async e=>{ e.stopPropagation(); try{ await navigator.clipboard.writeText(cod); toast("Localizador "+cod+" copiado"); }catch(er){ prompt("Copie o localizador:",cod); } });
   // abre a página de confirmação de entrega própria do iFood já com o localizador copiado: é só colar e digitar o código do cliente
   const conf=h("a",{href:IFOOD_CONFIRMA,target:"_blank",rel:"noopener",title:"Confirmar a entrega no iFood",style:"display:inline-flex;align-items:center;gap:6px;border:1.5px solid #ea1d2c;background:#ea1d2c;color:#fff;border-radius:10px;padding:5px 10px;font-weight:800;font-size:14px;text-decoration:none"},"✅ Confirmar no iFood");
-  conf.addEventListener("click",e=>{ e.stopPropagation(); try{ navigator.clipboard.writeText(cod).then(()=>toast("Localizador "+cod+" copiado · cole na página e digite o código do cliente"),()=>{}); }catch(er){} });
+  conf.addEventListener("click",e=>{ e.stopPropagation();
+    // entregador: o mesmo que "Finalizar" — abre o iFood com o localizador copiado e, se for pedido pago, já deixa finalizada "com código"
+    if(S.modo==="entregador" && p.status!=="entregue" && p._path){ e.preventDefault(); abrirConfirmacao(p,{direto:finalizaDireto(p)}); return; }
+    try{ navigator.clipboard.writeText(cod).then(()=>toast("Localizador "+cod+" copiado · cole na página e digite o código do cliente"),()=>{}); }catch(er){} });
   return h("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:3px"},b,conf);
 }
 const IFOOD_CONFIRMA="https://confirmacao-entrega-propria.ifood.com.br/";
@@ -7010,7 +7013,7 @@ async function comprimir(file){
   }catch(e){ return file; }
 }
 /* pedido pago (Pix), sem receita e sem transferência: finalizar não precisa da tela de confirmação */
-const finalizaDireto = p => S.modo==="entregador" && (p.pagamentoAnunciado||p.pagamento)==="pix" && !p.pegarReceita && !ehTransf(p) && p.tipo!=="rota";
+const finalizaDireto = p => S.modo==="entregador" && ((p.pagamentoAnunciado||p.pagamento)==="pix"||(p.localizador&&["pix","pago"].includes(p.pagamentoAnunciado||p.pagamento))) && !p.pegarReceita && !ehTransf(p) && p.tipo!=="rota";
 function abrirConfirmacao(p,op){
   // iFood com localizador: ao finalizar já abre a página de confirmação de entrega própria (localizador copiado; é só colar e digitar o código do cliente)
   if(p && p.localizador && S.modo==="entregador"){
@@ -7101,13 +7104,7 @@ function abrirConfirmacao(p,op){
     h("span",{class:"muted",style:"font-size:12px",text:"Se o valor estiver errado (ex.: R$ 0,01), corrija aqui."}));
   const fObsFin=h("textarea",{class:"inp",id:"fObsFin",rows:2,style:"resize:vertical;min-height:52px",placeholder:"Alguma coisa a informar? Ex.: deixei com o porteiro, cliente pagou parte em dinheiro…"});
   const blocoObsFin=h("div",{class:"campo"},h("label",{for:"fObsFin",text:"Observações (opcional)"}),fObsFin);
-  // iFood: código de confirmação que o cliente passou (o mesmo digitado na página do iFood)
-  const fCodIf=h("input",{class:"inp num",id:"fCodIf",inputmode:"numeric",autocomplete:"off",maxlength:8,placeholder:"Ex.: 1234",style:"font-size:20px;font-weight:800;letter-spacing:3px;text-align:center"});
-  const chkSemCod=h("input",{type:"checkbox",id:"fSemCodIf"});
-  const blocoCodIf=p.localizador?h("div",{class:"painel",style:"gap:6px;border-color:#ea1d2c"},
-    h("label",{for:"fCodIf",style:"font-weight:800",text:"Código de confirmação do iFood"}),
-    h("span",{class:"muted",style:"font-size:12px",text:"O código que o cliente passou e você confirmou na página do iFood."}),fCodIf,
-    h("label",{for:"fSemCodIf",style:"display:flex;gap:8px;align-items:center;font-size:13px"},chkSemCod,"Cliente não passou o código")):null;
+  const blocoCodIf=null;
   const segPag=h("div",{class:"seg",role:"group","aria-label":"Forma de pagamento recebida"},
     ...Object.keys(PAG).map(k=>btsPag[k]=h("button",{type:"button","aria-pressed":String(formaRec===k),onclick:()=>{formaRec=k;atPag();}},PAG[k])));
   function atPag(){
@@ -7268,7 +7265,6 @@ function abrirConfirmacao(p,op){
     if(p.pegarReceita && pegouReceita==="pend" && motivoRec==="buscar" && !recObs.value.trim()){ msg.hidden=false; msg.textContent="Digite o endereço onde vai buscar a receita."; recObs.focus(); return; }
     if(!trocoBox.hidden && !trocoEscolha){ msg.hidden=false; msg.textContent="Responda se você deu o troco ao cliente."; return; }
     if(formaRec==="convenio" && !chkNota.checked){ msg.hidden=false; msg.textContent="Confirme que o cliente assinou a nota."; return; }
-    if(blocoCodIf && !chkSemCod.checked && fCodIf.value.replace(/\D/g,"").length<4){ msg.hidden=false; msg.textContent="Digite o código de confirmação do iFood que o cliente passou (ou marque que ele não passou)."; fCodIf.focus(); return; }
     if(pedeEscolhaDin() && !escolhaDin){ abrirEscolhaDin(); return; }
     ok.disabled=true;
     let fotoId=null, falhaFoto=null;
@@ -7297,7 +7293,7 @@ function abrirConfirmacao(p,op){
     if(fotoId) upd.fotoId=fotoId;
     if(formaRec!=="dinheiro" && !transf && num(fDinParc.value)>0){ upd.dinheiroParcial=num(fDinParc.value); upd.dinheiroCom="loja"; upd.dinheiroDevolvido=false; }
     if(fObsFin.value.trim()) upd.obsFinalizacao=fObsFin.value.trim();
-    if(blocoCodIf){ if(chkSemCod.checked) upd.ifoodSemCodigo=true; else upd.codigoIfood=fCodIf.value.replace(/\D/g,""); }
+    if(p.localizador) upd.ifoodConfirmado=true;   // entrega do iFood: confirmada com o código na página do iFood
     if(!blocoPix.hidden && (fPixChave.value.trim()||fPixNome.value.trim())){
       const rec = valorEditado!==null ? valorEditado : valRec;
       Object.assign(upd,{pixClienteChave:fPixChave.value.trim(),pixClienteNome:fPixNome.value.trim(),
@@ -7416,7 +7412,7 @@ function abrirDetalhes(p){
   add("Pedido",p.numero?"#"+p.numero:"");
   add("Pedido da empresa",p.pedidoComercio?String(p.pedidoComercio):"",true);
   add("Localizador iFood",p.localizador?String(p.localizador):"",true);
-  add("Código de confirmação iFood",p.codigoIfood?String(p.codigoIfood):(p.ifoodSemCodigo?"Cliente não passou o código":""),true);
+  add("iFood",(p.localizador&&p.status==="entregue")?"✅ Finalizado com código":"",false);
   add((p.status==="excluido"?"Motivo da exclusão":"Motivo do cancelamento"),(p.status==="cancelado"||p.status==="excluido"||p.status==="recusado")?(p.motivoCancel||""):"");
   add("Data",p.data?diaCurto(p.data):"");
   add("Coleta",p.coletaEndereco);
