@@ -3205,7 +3205,7 @@ function celPedEmp(p,cel){
 function botaoLocalizador(p){
   const cod=String(p.localizador||"");
   const b=h("button",{type:"button",title:"Copiar o localizador",style:"display:inline-flex;align-items:center;gap:6px;border:1.5px solid #ea1d2c;background:#fff5f5;color:#b3131f;border-radius:10px;padding:5px 10px;font-weight:800;font-size:14px;cursor:pointer"},
-    "📋 Localizador iFood ",h("b",{class:"num",style:"font-size:16px",text:cod}),h("span",{style:"font-size:12px;font-weight:700;opacity:.8",text:"copiar"}));
+    "📋 Localizador iFood ",h("b",{class:"num",style:"font-size:16px",text:cod}));
   b.addEventListener("click",async e=>{ e.stopPropagation(); try{ await navigator.clipboard.writeText(cod); toast("Localizador "+cod+" copiado"); }catch(er){ prompt("Copie o localizador:",cod); } });
   // abre a página de confirmação de entrega própria do iFood já com o localizador copiado: é só colar e digitar o código do cliente
   const conf=h("a",{href:IFOOD_CONFIRMA,target:"_blank",rel:"noopener",title:"Confirmar a entrega no iFood",style:"display:inline-flex;align-items:center;gap:6px;border:1.5px solid #ea1d2c;background:#ea1d2c;color:#fff;border-radius:10px;padding:5px 10px;font-weight:800;font-size:14px;text-decoration:none"},"✅ Confirmar no iFood");
