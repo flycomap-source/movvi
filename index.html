@@ -6959,6 +6959,13 @@ async function comprimir(file){
 /* pedido pago (Pix), sem receita e sem transferência: finalizar não precisa da tela de confirmação */
 const finalizaDireto = p => S.modo==="entregador" && (p.pagamentoAnunciado||p.pagamento)==="pix" && !p.pegarReceita && !ehTransf(p) && p.tipo!=="rota";
 function abrirConfirmacao(p,op){
+  // iFood com localizador: ao finalizar já abre a página de confirmação de entrega própria (localizador copiado; é só colar e digitar o código do cliente)
+  if(p && p.localizador && S.modo==="entregador"){
+    const cod=String(p.localizador);
+    try{ navigator.clipboard.writeText(cod).catch(()=>{}); }catch(e){}
+    try{ window.open(IFOOD_CONFIRMA,"_blank","noopener"); }catch(e){}
+    toast("Localizador "+cod+" copiado · confirme no iFood com o código do cliente");
+  }
   let arquivo=null;
   const entrada=h("input",{type:"file",accept:"image/*",capture:"environment","aria-label":"Tirar foto da entrega"});
   const prev=h("div",{style:"display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none"},
