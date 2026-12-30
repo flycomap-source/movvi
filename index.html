@@ -3520,6 +3520,7 @@ function cartaoPedidoBase(p){
           // confere no servidor se gravou mesmo
           const v=await S.db.doc(p._path).get().catch(()=>null);
           if(v && v.exists && (v.data()||{}).emPreparo){ await S.db.doc(p._path).update({emPreparo:false}); }
+          avisarCentralPronto(p);
           toast("Pedido pronto · enviado para entrega"); }
         catch(er){ bp.disabled=false; bp.textContent="✅ Pronto para entrega"; toast("Não foi possível avisar ("+(er&&er.code||"erro")+")."); } });
       if(p.vistoCentralEm) card.append(h("div",{style:"font-size:13px;color:var(--ok);font-weight:600;margin:2px 0 6px",text:"✅ Central recebeu às "+new Date(p.vistoCentralEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}));
@@ -4020,7 +4021,24 @@ function assinarCodigosCentral(){
     subsCodigos.push(S.db.collection("lojas/"+c.uid+"/codigos").onSnapshot(sn=>{ fontesCod[c.uid]=Object.fromEntries(sn.docs.map(d=>[id+"__"+d.id,(d.data()||{}).codigo||""])); junta(); },()=>{}));
   });
 }
+/* avisos com o app fechado para a central: cada aparelho da central se registra em config/centralAvisos */
+function registrarCentralAviso(){
+  if(!central()||!S.uid||S.limitada||S._regCentralAviso===S.uid) return; S._regCentralAviso=S.uid;
+  const ref=S.db.doc("config/centralAvisos"), campo={["u_"+S.uid]:new Date().toISOString()};
+  ref.update(campo).catch(()=>ref.set(campo).catch(()=>{ S._regCentralAviso=null; }));
+}
+/* comércio marcou pronto: manda aviso (notificação) para cada pessoa da central */
+async function avisarCentralPronto(p){
+  try{
+    const d=await S.db.doc("config/centralAvisos").get(); if(!d||!d.exists) return;
+    const uids=Object.keys(d.data()||{}).filter(k=>k.startsWith("u_")).map(k=>k.slice(2));
+    const ag=new Date().toISOString();
+    for(const u of uids) await S.db.doc("recados/pronto-"+p.id+"-"+u.slice(0,8)).set({tipo:"pronto",para:u,de:S.euNome||p.coletaEmpresa||"Comércio",deUid:S.uid||"",
+      pedidoId:p.id||"",pedidoPath:p._path||"",numero:p.numero||"",cliente:p.cliente||"",texto:"✅ Pedido pronto para retirar",criadoEm:ag,lidoEm:ag,abertoEm:ag}).catch(()=>{});
+  }catch(e){}
+}
 function assinarCentralExtras(){
+  registrarCentralAviso();
   assinarCodigosCentral(); garantirClientes(); setTimeout(assinarListasClientes,1500);
   setTimeout(limparOfertasOrfas,5000);
   S.subsLoja.forEach(u=>u()); S.subsLoja=[]; S.lojaPedidos={};
@@ -10192,7 +10210,7 @@ function mostrarPixCentral(r){
 /* 💌 cartinha amarela (entregador e comércio): guarda todos os recados da central e do comércio;
    o número vermelho mostra quantos ainda não foram abertos na cartinha */
 const DIAS_CARTINHA=30;
-const recadoDaCaixa=r=>r && r.tipo!=="chat" && r.tipo!=="teste" && r.tipo!=="pix" && r.tipo!=="recebido" && String(r.texto||"").trim() && r.deUid!==S.uid && (Date.parse(r.criadoEm)||0)>=Date.now()-DIAS_CARTINHA*86400000;
+const recadoDaCaixa=r=>r && r.tipo!=="chat" && r.tipo!=="teste" && r.tipo!=="pix" && r.tipo!=="recebido" && r.tipo!=="pronto" && String(r.texto||"").trim() && r.deUid!==S.uid && (Date.parse(r.criadoEm)||0)>=Date.now()-DIAS_CARTINHA*86400000;
 function atuCartinha(){
   let b=document.getElementById("btCartinha");
   const n=(S.meusRecados||[]).filter(r=>recadoDaCaixa(r) && !r.abertoEm).length;
