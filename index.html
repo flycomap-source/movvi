@@ -3610,6 +3610,14 @@ function cartaoSolicitacaoLoja(p){
   });
   const hora=p.criadoEm?new Date(p.criadoEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"";
   const espera=p.criadoEm?Math.max(0,Math.round((Date.now()-new Date(p.criadoEm))/60000)):null;
+  // pedido em preparo: tocar no selo abre as opções (liberar agora ou cancelar)
+  const menuPreparo=e=>{ if(e) e.stopPropagation(); if(!p.emPreparo) return;
+    const bLib=h("button",{class:"btn full",type:"button",style:"background:var(--ok);border-color:var(--ok)"},"✅ Pronto · liberar agora"+(p.entregadorPre?" para "+nomeEnt(p.entregadorPre):" para os entregadores"));
+    const bCan=h("button",{class:"btn sec full",type:"button",style:"color:var(--bad)"},"🚫 Cancelar pedido");
+    const fechar=abrirSheet("Pedido em preparo",[h("p",{class:"muted",style:"margin:0",text:(p.coletaEmpresa||"")+(p.cliente?" · "+p.cliente:"")}),bLib,bCan]);
+    bLib.addEventListener("click",async()=>{ bLib.disabled=true; try{ await comRetry(()=>S.db.doc(p._path).update({emPreparo:false,prontoEm:new Date().toISOString(),prontoPor:"central"})); toast("Pedido liberado"); fechar(); }catch(er){ bLib.disabled=false; toast("Não foi possível liberar."); } });
+    bCan.addEventListener("click",()=>{ fechar(); armado=true; rec.click(); });
+  };
   // central no computador: aguardando aceite também numa linha só (igual às outras)
   if(central() && telaLarga()){
     const cel=(txt,cls)=>h("span",{class:"c "+(cls||""),title:txt||"",text:txt||"—"});
@@ -3624,7 +3632,7 @@ function cartaoSolicitacaoLoja(p){
     // segue as mesmas colunas escolhidas em ⚙ Colunas
     const cols=estiloColunas(), C={};
     const faz=(k,fn)=>{ if(cols.includes(k)) C[k]=fn(); };
-    faz("sit",()=>h("span",{class:"c"},h("span",{class:"badge-l",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)")+";display:inline-block",text:p.emPreparo?("👨‍🍳 Preparo"+(p.entregadorPre?" · "+String(nomeEnt(p.entregadorPre)||"").trim().split(/\s+/)[0]:"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguard. Pix"):p.publicado?"Aguardando":"Enviando…"})));
+    faz("sit",()=>h("span",{class:"c"},h(p.emPreparo?"button":"span",{class:"badge-l",type:p.emPreparo?"button":undefined,onclick:p.emPreparo?menuPreparo:undefined,style:(p.emPreparo?"border:0;cursor:pointer;color:#fff;":"")+"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)")+";display:inline-block",text:p.emPreparo?("👨‍🍳 Preparo"+(p.entregadorPre?" · "+String(nomeEnt(p.entregadorPre)||"").trim().split(/\s+/)[0]:"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguard. Pix"):p.publicado?"Aguardando":"Enviando…"})));
     faz("hora",()=>cel((p.data!==hoje()?diaCurto(p.data)+" ":"")+hora,"num"));
     faz("coleta",()=>h("span",{class:"c",title:p.coletaEmpresa||p.coletaEndereco||""},h("b",{text:p.coletaEmpresa||p.coletaEndereco||"—"}),(p.numero&&!cols.includes("pedido"))?h("span",{class:"sub num",text:"#"+p.numero}):null));
     faz("pedido",()=>cel(p.numero?"#"+p.numero:"","num forte"));
@@ -3654,7 +3662,7 @@ function cartaoSolicitacaoLoja(p){
   return h("div",{class:"solic-loja",style:"border-color:var(--laranja)"},
     colunaAoLado(rotaC?blocoRota({coletaEmpresa:p.coletaEmpresa,coletaEndereco:p.coletaEndereco}):blocoRota(p),
       colunaEnt(h("span",{class:"muted num",style:"font-size:8.5px;line-height:1",text:espera!==null?"pedido há "+fmtMin(espera):""}),
-        h("span",{class:"ped-badge",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)"),text:rotaC?"Rota · "+nC+" entregas":p.emPreparo?("👨‍🍳 Em preparo"+(p.entregadorPre?" · "+String(nomeEnt(p.entregadorPre)||"").trim().split(/\s+/)[0]:"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguardando Pix"):(p.publicado?"Disponível":"Enviando…")}),ganhoC)),
+        h(p.emPreparo?"button":"span",{class:"ped-badge",type:p.emPreparo?"button":undefined,onclick:p.emPreparo?menuPreparo:undefined,style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)")+(p.emPreparo?";cursor:pointer":""),text:rotaC?"Rota · "+nC+" entregas":p.emPreparo?("👨‍🍳 Em preparo"+(p.entregadorPre?" · "+String(nomeEnt(p.entregadorPre)||"").trim().split(/\s+/)[0]:"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguardando Pix"):(p.publicado?"Disponível":"Enviando…")}),ganhoC)),
     rotaC?listaParadas(p.paradas):null,
     p.busca&&!buscaLiberada(p)?botaoPixBusca(p,false):null,
     h("div",{class:"meta"},p.busca?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🛍 Busca aí"+(p.buscaPixAvisado&&!buscaLiberada(p)?" · cliente diz que pagou":"")}):null,p.tipoServico==="transferencia"?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🔁 Transferência / Receita"}):null,(rotaC||p.tipoServico==="transferencia")?null:pillPag(p),h("span",{class:"quem-ped",text:"Pedido "+(p.data!==hoje()?diaCurto(p.data)+" ":"")+(hora?"às "+hora:"")})),
