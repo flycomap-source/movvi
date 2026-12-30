@@ -7559,11 +7559,26 @@ function abrirDetalhes(p){
       const quem=com?com.nome:ent?curto(ent.nome):(lojaUidDe(p)||(p.origem&&p.origem.lojaUid))?(p.coletaEmpresa||""):curto((S.usuarios||{})[uidC]||"");
       if(quem) add("Andamento","Pedido criado: "+quem+dt(p.criadoEm),true);
     }
-    regs.forEach(r=>add("Andamento",acaoDe(r.acao)+": "+nomeDe(r)+dt(r.em),true)); }
+    // central recebeu / comércio marcou pronto entram no andamento, na ordem do horário
+    const evPrep=o=>[o.vistoCentralEm?{em:o.vistoCentralEm,t:"Central recebeu o pedido"}:null,
+      o.prontoEm?{em:o.prontoEm,t:o.prontoPor==="central"?"Pronto · liberado pela central":"Pedido pronto: "+(p.coletaEmpresa||"comércio")}:null].filter(Boolean);
+    const todos=[...regs.map(r=>({em:r.em,t:acaoDe(r.acao)+": "+nomeDe(r)})),...evPrep(p)].sort((a,b)=>String(a.em||"").localeCompare(String(b.em||"")));
+    todos.forEach(x=>add("Andamento",x.t+dt(x.em),true));
+    var _evPrepTarde=(!p.prontoEm && ((p.origem&&p.origem.path)||p.origemPath))?{path:(p.origem&&p.origem.path)||p.origemPath,ev:evPrep,dt,todos}:null; }
   const tabelaDet=h("div",{class:"tabela-wrap"},h("table",null,h("tbody",null,
     ...L.map(([k,v,f])=>h("tr",null,
       h("td",{class:"muted",style:"white-space:nowrap;vertical-align:top",text:k}),
       h("td",{class:"r num",style:"white-space:normal;overflow-wrap:anywhere;"+(f?"font-weight:800":""),text:v}))))));
+  // pedido antigo sem a hora do "pronto": busca no pedido original do comércio
+  if(_evPrepTarde) S.db.doc(_evPrepTarde.path).get().then(d=>{ if(!d||!d.exists) return; const o=d.data()||{};
+    const ev=_evPrepTarde.ev(o); if(!ev.length) return; const tb=tabelaDet.querySelector("tbody"); if(!tb) return;
+    ev.forEach(x=>{ const tr=h("tr",null,h("td",{class:"muted",style:"white-space:nowrap;vertical-align:top",text:"Andamento"}),
+        h("td",{class:"r num",style:"white-space:normal;overflow-wrap:anywhere;font-weight:800",text:x.t+_evPrepTarde.dt(x.em)}));
+      const linhas=[...tb.children].filter(r=>r.firstChild&&r.firstChild.textContent==="Andamento");
+      const i=_evPrepTarde.todos.filter(y=>String(y.em||"")<=String(x.em||"")).length; // posição pelo horário (+1 do "Pedido criado" se veio sem registro)
+      const ref=linhas.find((r,k)=>k>=i+(linhas.length>_evPrepTarde.todos.length?1:0));
+      if(ref) tb.insertBefore(tr,ref); else (linhas.length?linhas[linhas.length-1].after(tr):tb.append(tr)); });
+  }).catch(()=>{});
   const destRecado=destinoRecado(p);
   abrirSheet.janela=["detalhes",p.id||""];
   const fecharDet=abrirSheet("Detalhes da entrega",[
