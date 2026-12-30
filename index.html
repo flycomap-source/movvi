@@ -3516,7 +3516,7 @@ function cartaoPedidoBase(p){
       if(p.vistoCentralEm) card.append(h("div",{style:"font-size:13px;color:var(--ok);font-weight:600;margin:2px 0 6px",text:"✅ Central recebeu às "+new Date(p.vistoCentralEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}));
       acoes.append(bp); card.append(acoes); return card;
     }
-    if(!entregue) acoes.append(h("span",{class:"muted",style:"font-size:13px;flex:1",text: p.status==="aceita" ? "Entregador indo coletar seu pedido" : p.status==="a_caminho" ? "Entregador em rota" : p.status==="recusado" ? "A central não pôde atender este pedido" : "Aguardando um entregador aceitar"}));
+    if(!entregue) acoes.append(h("span",{class:"muted",style:"font-size:13px;flex:1",text: p.status==="aceita" ? (p.entregadorNome?p.entregadorNome+" aceitou · indo coletar seu pedido":"Entregador indo coletar seu pedido") : p.status==="a_caminho" ? (p.entregadorNome?p.entregadorNome+" está em rota":"Entregador em rota") : p.status==="recusado" ? "A central não pôde atender este pedido" : "Aguardando um entregador aceitar"}));
     card.append(acoes);
     return card;
   }
