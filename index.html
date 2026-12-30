@@ -4050,6 +4050,9 @@ function assinarCentralExtras(){
           if(p.busca && !p.numero && !S.numerandoBusca?.[p.id]){ (S.numerandoBusca=S.numerandoBusca||{})[p.id]=1;
             proximoNumero(1).then(n=>S.db.doc(p._path).update({numero:String(n).padStart(6,"0")})).catch(()=>{ delete S.numerandoBusca[p.id]; }); }
           if(!c.busca && !p.vistoCentralEm) marcarVistoCentral(p);
+          const prepAnt=(S.prepAntes=S.prepAntes||{});
+          if(!p.emPreparo && prepAnt[p._path] && ch.type==="modified") novoPedido("✅ Pedido pronto · "+(p.coletaEmpresa||c.nome)+(p.cliente?" · "+p.cliente:""));
+          if(p.emPreparo) prepAnt[p._path]=1; else delete prepAnt[p._path];
           if(p.emPreparo){ if(ch.type==="added" && !primeira) novoPedido("Novo pedido em preparo · "+(p.coletaEmpresa||c.nome)); }
           else if(p.entregadorPre && !p.publicado && !(S.designandoPre=S.designandoPre||{})[p.id]){ S.designandoPre[p.id]=1;
             designar(p,p.entregadorPre).then(()=>toast("Pedido pronto · enviado para "+nomeEnt(p.entregadorPre))).catch(e=>{ delete S.designandoPre[p.id]; console.warn("designar pre",e); }); }
