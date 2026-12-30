@@ -6821,7 +6821,6 @@ function abrirPedido(p,arquivoComanda,pre){
       central()?h("div",{class:"campo"},h("label",{for:"pAdic",text:"Adicionais para o entregador ("+fmt(VALOR_ADICIONAL)+" cada)"}),fAdic):null,
       central()?h("div",{class:"campo"},h("label",{for:"pRecBonus",text:"Recado sobre o bônus/adicional (opcional)"}),fRecBonus):null,
       btRetorno),
-    central()?btTrocaCE:null,
     h("div",{class:"painel"},
       tituloDestino,
       (blocoCliente=h("div",{style:"display:flex;flex-direction:column;gap:12px"},
@@ -6856,7 +6855,7 @@ function abrirPedido(p,arquivoComanda,pre){
         // atualiza enquanto o formulário estiver aberto (muda com o serviço e o bairro)
         let n=0; const tic=setInterval(()=>{ n++; if(!el.isConnected && n>5){ clearInterval(tic); return; } if(el.isConnected) calc(); },700);
         calc(); return el; })():null,
-    msg, salvar
+    msg, central()?btTrocaCE:null, salvar
   ];
   if(!novo && !p.acertado && central() && p.status!=="excluido"){
     const del=h("button",{class:"btn perigo full",type:"button"},"Excluir pedido");
