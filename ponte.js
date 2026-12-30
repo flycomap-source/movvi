@@ -59,7 +59,7 @@
   let canal = null;
   function ligarCanal() {
     if (canal) return;
-    canal = sb.channel("docs-ao-vivo")
+    const meu = canal = sb.channel("docs-ao-vivo")
       .on("postgres_changes", { event: "*", schema: "public", table: "docs" }, (p) => {
         const row = p.new && p.new.path ? p.new : p.old;
         if (!row) return;
@@ -68,10 +68,18 @@
         (ouvintesDoc.get(row.path) || []).forEach((fn) => fn(p));
       })
       .subscribe((st) => {
-        if (st === "CHANNEL_ERROR" || st === "TIMED_OUT") { canal = null; setTimeout(ligarCanal, 3000); }
+        if ((st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") && canal === meu) { canal = null; setTimeout(ligarCanal, 3000); }
         if (st === "SUBSCRIBED") { ouvintes.forEach((s) => s.forEach((fn) => fn())); ouvintesDoc.forEach((s) => s.forEach((fn) => fn())); }
       });
   }
+  // vigia: no celular o canal ao vivo às vezes cai calado; se não estiver ligado, religa e recarrega tudo
+  setInterval(() => {
+    if (document.visibilityState !== "visible" || !ouvintes.size) return;
+    if (!canal || (canal.state && canal.state !== "joined" && canal.state !== "joining")) {
+      try { if (canal) { const c = canal; canal = null; sb.removeChannel(c); } } catch (e) {}
+      ligarCanal();
+    }
+  }, 15000);
   // o próprio aparelho gravou: atualiza as telas na hora, sem esperar o aviso do servidor (que pode atrasar)
   const avisarLocal = (col, path) => { setTimeout(() => { (ouvintes.get(col) || []).forEach((fn) => fn()); (ouvintesDoc.get(path) || []).forEach((fn) => fn()); }, 0); };
   const somar = (mapa, k, fn) => { if (!mapa.has(k)) mapa.set(k, new Set()); mapa.get(k).add(fn); return () => { const s = mapa.get(k); if (s) { s.delete(fn); if (!s.size) mapa.delete(k); } }; };
@@ -80,7 +88,7 @@
   let escondidoEm = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") { escondidoEm = Date.now(); return; }
-    if (document.visibilityState === "visible" && (!escondidoEm || Date.now() - escondidoEm > 60000 || !canal)) { ouvintes.forEach((s) => s.forEach((fn) => fn())); ouvintesDoc.forEach((s) => s.forEach((fn) => fn())); }
+    if (document.visibilityState === "visible" && (!escondidoEm || Date.now() - escondidoEm > 60000 || !canal || (canal.state && canal.state !== "joined"))) { ouvintes.forEach((s) => s.forEach((fn) => fn())); ouvintesDoc.forEach((s) => s.forEach((fn) => fn())); }
   });
 
   /* ------------------------- Consultas ------------------------- */
