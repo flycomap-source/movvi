@@ -2566,7 +2566,9 @@ function renderPedidosAgora(){
         style:"width:42px;height:38px;flex:none;border:0;border-radius:8px;background:var(--laranja);color:#fff;font-size:20px;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.15)"},"🧭");
       box.append(h("div",{style:"display:flex;align-items:center;gap:10px;margin:2px 0 10px"},bt,
         h("span",{style:"font-weight:800;font-size:14px;color:var(--ink)",text:"Rota dos entregadores · "+nEnt+(nEnt===1?" entregador":" entregadores")+", "+nPed+(nPed===1?" entrega":" entregas")}))); } }
-  caixa("aguardando","Aguardando entregador",grupos.aguardando.length,"var(--laranja)",corpo=>grupos.aguardando.forEach(p=>poe(corpo,p)));
+  { const prep=grupos.aguardando.filter(p=>p.status==="solicitado"&&p.emPreparo), agu=grupos.aguardando.filter(p=>!(p.status==="solicitado"&&p.emPreparo));
+    if(prep.length) caixa("preparoLoja","👨‍🍳 Em preparo",prep.length,"#8d6e63",corpo=>prep.forEach(p=>poe(corpo,p)));
+    if(agu.length||!prep.length) caixa("aguardando","Aguardando entregador",agu.length,"var(--laranja)",corpo=>agu.forEach(p=>poe(corpo,p))); }
   caixa("aceite","Aguardando aceite",grupos.aceite.length,"var(--laranja)",corpo=>grupos.aceite.forEach(p=>poe(corpo,p)));
   caixa("coletar","Indo coletar",grupos.coletar.length,"var(--muted)",corpo=>{
     if(S.modo==="entregador"){
