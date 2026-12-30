@@ -3144,6 +3144,15 @@ function resolverVendedor(nomeLido,codLido,empresa){
   return {nome,cod};
 }
 const nomeVendedor=p=>{ const cod=String(p.atendenteCodigo||""); const cad=cod?S.vendedores[redeVend(p.coletaEmpresa)+"-"+cod]:null; return (cad&&cad.nome)||p.atendente||""; };
+/* pedido de delivery do comércio: mostra se a comida já está pronta ou ainda em preparo (até o entregador sair em rota) */
+function linhaPreparo(p){
+  if(!p || p.emRotaEm || ["entregue","cancelado","excluido","recusado","a_caminho"].includes(p.status)) return null;
+  let o=p; const op=(p.origem&&p.origem.path)||p.origemPath;
+  if(op){ const l=[].concat(...Object.values(S.lojaPedidos||{})).find(x=>x._path===op); if(l) o={...p,emPreparo:l.emPreparo,prontoEm:l.prontoEm||p.prontoEm}; }
+  if(o.emPreparo) return h("span",{style:"font-size:13px;font-weight:800;color:#8d6e63",text:"👨‍🍳 Ainda em preparo no comércio"});
+  if(o.prontoEm) return h("span",{style:"font-size:13px;font-weight:800;color:var(--ok)",text:"✅ Pronto para retirar · desde "+new Date(o.prontoEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})});
+  return null;
+}
 function linhaVendedor(p){
   const n=nomeVendedor(p); if(!n) return null;
   return h("span",{class:"muted",style:"font-size:13px"},"🧑‍💼 Vendedor: ",h("b",{style:"color:var(--ink)",text:n}),p.atendenteCodigo?h("span",{class:"num",text:" ("+p.atendenteCodigo+")"}):null);
@@ -3174,7 +3183,7 @@ function rodapePag(p){
       h("span",{class:"muted",style:"font-size:13px"},"Pedido ",h("b",{class:"ped-nro num",text:p.numero?"#"+p.numero:"—"}),
         p.pedidoComercio?h("span",null," · Pedido da empresa ",h("b",{class:"num",style:"color:var(--royal)",text:String(p.pedidoComercio)})):null),
       p.localizador?(p.status==="entregue"?h("span",{style:"font-size:13px;font-weight:800;color:var(--ok)",text:"✅ Finalizado com código · iFood "+p.localizador}):botaoLocalizador(p)):null,
-      linhaVendedor(p),
+      linhaVendedor(p), linhaPreparo(p),
       ((p.status==="cancelado"||p.status==="excluido"||p.status==="recusado") && p.motivoCancel)?h("span",{style:"font-size:13px;color:var(--bad);font-weight:700",text:"🚫 Motivo: "+p.motivoCancel}):null,
       (()=>{ // pedido com troco: mostra o valor cheio (o que o cliente paga em dinheiro) para facilitar a conferência
         const cheio = p.pagamento==="dinheiro" && S.modo!=="entregador" ? Math.max(num(p.trocoPara), e && num(p.trocoDevolver)>0 ? dinheiroDoPedido(p) : 0) : 0;   // entregador vê o total com troco só ao finalizar
@@ -3732,7 +3741,7 @@ function cartaoOferta(o){
 }
 function dadosOferta(d,lojaUid,pedidoId,origemPath){
   // o que a central escreveu sobre o serviço (o que é para fazer, transferência de/para) vai junto para o entregador
-  const serv={}; ["servicoTipo","servicoSub","servicoDesc","transfDe","transfPara","recadoBonus","atendente","atendenteCodigo","pedidoComercio","localizador","busca","buscaOque","bairro"].forEach(k=>{ if(d[k]) serv[k]=d[k]; });
+  const serv={}; ["servicoTipo","servicoSub","servicoDesc","transfDe","transfPara","recadoBonus","atendente","atendenteCodigo","pedidoComercio","localizador","busca","buscaOque","bairro","prontoEm","emPreparo","vistoCentralEm"].forEach(k=>{ if(d[k]) serv[k]=d[k]; });
   return {...serv,lojaUid,pedidoId,origemPath:origemPath||("lojas/"+lojaUid+"/pedidos/"+pedidoId),numero:d.numero||"",data:d.data||hoje(),coletaEmpresa:d.coletaEmpresa||"",coletaEndereco:d.coletaEndereco||"",
     cliente:d.cliente||"",telefone:d.telefone||"",endereco:d.endereco||"",localizacao:d.localizacao||"",pagamento:d.pagamento||"dinheiro",valorDinheiro:num(d.valorDinheiro),valorNota:num(d.valorNota),pegarReceita:!!d.pegarReceita,produtosReceita:Array.isArray(d.produtosReceita)?d.produtosReceita:[],trocoPara:num(d.trocoPara),obs:d.obs||"",adicionais:Math.max(0,Math.round(num(d.adicionais))),criadoEm:d.criadoEm||new Date().toISOString(),
     valorCartao:num(d.valorCartao),...(d.tipoServico?{tipoServico:d.tipoServico}:{}),...(Array.isArray(d.registros)?{registros:d.registros}:{}),...(d.adicionaisPelaCentral?{adicionaisPelaCentral:true}:{}),...(d.adicionalMotivo?{adicionalMotivo:d.adicionalMotivo}:{}),...(num(d.bonusPct)>0?{bonusPct:num(d.bonusPct)}:{})};
