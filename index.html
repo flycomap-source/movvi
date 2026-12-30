@@ -141,7 +141,7 @@ h3{font-family:var(--f-display);font-weight:800;font-size:16px;margin:0}
 .ped .coleta .de.com-st{position:relative;padding-right:150px!important;min-height:80px}
 .coleta .de.com-st .ped-st{position:absolute;right:8px;top:8px}
 body .coleta .de.com-st-ent{flex-direction:row;align-items:flex-start;gap:8px;padding-right:8px!important;padding-bottom:10px!important}
-.ped-badge{border:0;border-radius:8px;padding:5px 10px;color:#fff;font-weight:800;font-size:13px;font-family:var(--f-body);white-space:nowrap}
+.ped-badge{border:0;border-radius:8px;padding:5px 10px;color:#fff;font-weight:800;font-size:13px;font-family:var(--f-body);white-space:nowrap;max-width:min(58vw,320px);overflow:hidden;text-overflow:ellipsis}
 .ped-ent{align-self:flex-start;background:var(--royal);color:#fff;border:0;border-radius:8px;padding:6px 12px;font-weight:800;font-size:13px;font-family:var(--f-body)}
 .ped-ent.sem{background:#8A8FA8}
 .ped-pe{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-top:10px;border-top:1px solid var(--line)}
@@ -3624,7 +3624,7 @@ function cartaoSolicitacaoLoja(p){
     // segue as mesmas colunas escolhidas em ⚙ Colunas
     const cols=estiloColunas(), C={};
     const faz=(k,fn)=>{ if(cols.includes(k)) C[k]=fn(); };
-    faz("sit",()=>h("span",{class:"c"},h("span",{class:"badge-l",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)")+";display:inline-block",text:p.emPreparo?("👨‍🍳 Em preparo"+(p.entregadorPre?" · "+nomeEnt(p.entregadorPre):"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguard. Pix"):p.publicado?"Aguardando":"Enviando…"})));
+    faz("sit",()=>h("span",{class:"c"},h("span",{class:"badge-l",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)")+";display:inline-block",text:p.emPreparo?("👨‍🍳 Preparo"+(p.entregadorPre?" · "+String(nomeEnt(p.entregadorPre)||"").trim().split(/\s+/)[0]:"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguard. Pix"):p.publicado?"Aguardando":"Enviando…"})));
     faz("hora",()=>cel((p.data!==hoje()?diaCurto(p.data)+" ":"")+hora,"num"));
     faz("coleta",()=>h("span",{class:"c",title:p.coletaEmpresa||p.coletaEndereco||""},h("b",{text:p.coletaEmpresa||p.coletaEndereco||"—"}),(p.numero&&!cols.includes("pedido"))?h("span",{class:"sub num",text:"#"+p.numero}):null));
     faz("pedido",()=>cel(p.numero?"#"+p.numero:"","num forte"));
@@ -3654,7 +3654,7 @@ function cartaoSolicitacaoLoja(p){
   return h("div",{class:"solic-loja",style:"border-color:var(--laranja)"},
     colunaAoLado(rotaC?blocoRota({coletaEmpresa:p.coletaEmpresa,coletaEndereco:p.coletaEndereco}):blocoRota(p),
       colunaEnt(h("span",{class:"muted num",style:"font-size:8.5px;line-height:1",text:espera!==null?"pedido há "+fmtMin(espera):""}),
-        h("span",{class:"ped-badge",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)"),text:rotaC?"Rota · "+nC+" entregas":p.emPreparo?("👨‍🍳 Em preparo"+(p.entregadorPre?" · vai para "+nomeEnt(p.entregadorPre):"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguardando Pix"):(p.publicado?"Disponível":"Enviando…")}),ganhoC)),
+        h("span",{class:"ped-badge",style:"background:"+(buscaLiberada(p)?"var(--laranja)":"var(--royal)"),text:rotaC?"Rota · "+nC+" entregas":p.emPreparo?("👨‍🍳 Em preparo"+(p.entregadorPre?" · "+String(nomeEnt(p.entregadorPre)||"").trim().split(/\s+/)[0]:"")):!buscaLiberada(p)?(p.buscaPixAvisado?"Conferir Pix":"Aguardando Pix"):(p.publicado?"Disponível":"Enviando…")}),ganhoC)),
     rotaC?listaParadas(p.paradas):null,
     p.busca&&!buscaLiberada(p)?botaoPixBusca(p,false):null,
     h("div",{class:"meta"},p.busca?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🛍 Busca aí"+(p.buscaPixAvisado&&!buscaLiberada(p)?" · cliente diz que pagou":"")}):null,p.tipoServico==="transferencia"?h("span",{class:"pill ordem",style:"background:var(--royal);color:#fff",text:"🔁 Transferência / Receita"}):null,(rotaC||p.tipoServico==="transferencia")?null:pillPag(p),h("span",{class:"quem-ped",text:"Pedido "+(p.data!==hoje()?diaCurto(p.data)+" ":"")+(hora?"às "+hora:"")})),
