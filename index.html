@@ -3167,7 +3167,7 @@ function linhaPreparo(p){
   let o=p; const op=(p.origem&&p.origem.path)||p.origemPath;
   if(op){ const l=[].concat(...Object.values(S.lojaPedidos||{})).find(x=>x._path===op); if(l) o={...p,emPreparo:l.emPreparo,prontoEm:l.prontoEm||p.prontoEm}; }
   if(o.emPreparo) return h("span",{style:"font-size:13px;font-weight:800;color:#8d6e63",text:"👨‍🍳 Ainda em preparo no comércio"});
-  if(o.prontoEm) return h("span",{style:"font-size:13px;font-weight:800;color:var(--ok)",text:"✅ Pronto para retirar · desde "+new Date(o.prontoEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})});
+  if(o.prontoEm) return h("span",{style:"font-size:13px;font-weight:800;color:var(--ok)",text:"✅ Pronto para entrega · desde "+new Date(o.prontoEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})});
   return null;
 }
 function linhaVendedor(p){
@@ -4051,7 +4051,7 @@ async function avisarCentralPronto(p){
     const uids=Object.keys(d.data()||{}).filter(k=>k.startsWith("u_")).map(k=>k.slice(2));
     const ag=new Date().toISOString();
     for(const u of uids) await S.db.doc("recados/pronto-"+p.id+"-"+u.slice(0,8)).set({tipo:"pronto",para:u,de:S.euNome||p.coletaEmpresa||"Comércio",deUid:S.uid||"",
-      pedidoId:p.id||"",pedidoPath:p._path||"",numero:p.numero||"",cliente:p.cliente||"",texto:"✅ Pedido pronto para retirar",criadoEm:ag,lidoEm:ag,abertoEm:ag}).catch(()=>{});
+      pedidoId:p.id||"",pedidoPath:p._path||"",numero:p.numero||"",cliente:p.cliente||"",texto:"✅ Pedido pronto para entrega",criadoEm:ag,lidoEm:ag,abertoEm:ag}).catch(()=>{});
   }catch(e){}
 }
 function assinarCentralExtras(){
