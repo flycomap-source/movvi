@@ -1368,6 +1368,7 @@ function abrirMenuCentral(){
     item("🧭","Rota dos entregadores","Organizar a ordem das entregas de cada entregador",()=>abrirRotaCentral()),
     item("💬","Mensagens","Conversas com entregadores e histórico de todas as conversas",()=>abrirMensagens()),
     item("🔁","Transferências entre entregadores","Aprovar ou recusar envios de saldo",()=>abrirTransfCentral()),
+    item("⚠️","Ocorrências","Descontar ou acrescentar valor de entregador e comércio (quem paga e quem recebe)",()=>abrirOcorrencias()),
     sec("Cadastros e acessos"),
     item("☺","Clientes","Cadastrar, editar e buscar clientes",()=>{ irPara("equipe"); mostrarCadastro("clientes"); }),
     item("🛵","Entregadores","Cadastrar, editar, senhas e pedidos de acesso",()=>{ irPara("equipe"); mostrarCadastro("entregadores"); }),
@@ -7628,6 +7629,8 @@ function abrirDetalhes(p){
     (central() && p.status==="entregue" && p._path)?h("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},
       h("button",{class:"btn sec",type:"button",style:"flex:1",onclick:()=>{ fecharDet(); corrigirEmpresaFinalizada(p); }},"✏️ Corrigir empresa"),
       p.acertado?null:h("button",{class:"btn sec",type:"button",style:"flex:1",onclick:()=>{ fecharDet(); reabrirEntrega(p); }},"↩ Voltar a entrega")):null,
+    (central() && p.entregadorId)?h("button",{class:"btn sec full",type:"button",onclick:()=>{ fecharDet(); abrirNovaOcorrencia({pagaTipo:"entregador",pagaId:p.entregadorId,recebeTipo:"central",
+      valor:num(p.taxaCobrada)||0,data:p.data||hoje(),pedidoId:p.id||"",numero:p.numero||"",pedidoPath:p._path||"",cliente:p.cliente||""}); }},"⚠️ Fazer ocorrência"):null,
     tabelaDet,
     cliPerfil?h("button",{class:"btn sec full",type:"button",onclick:()=>abrirPerfilCliente(cliPerfil)},"Ver perfil do cliente"):null,
     (()=>{
@@ -7764,6 +7767,8 @@ function ouvirTransf(){
   if(S.subTransf){ S.subTransf(); S.subTransf=null; }
   if(!S.db || !(central()||S.modo==="entregador")) return;
   S.subTransf=S.db.collection("transfSaldo").onSnapshot(snap=>{ S.transf=snap.docs.map(d=>({id:d.id,_path:"transfSaldo/"+d.id,...d.data()})); },()=>{});
+  if(S.subOcorr){ S.subOcorr(); S.subOcorr=null; }
+  S.subOcorr=S.db.collection("vales").where("tipo","==","ocorrencia").onSnapshot(snap=>{ S.ocorr=snap.docs.map(d=>({id:d.id,_path:"vales/"+d.id,...d.data()})); },()=>{});
   if(S.subCart){ S.subCart(); S.subCart=null; }
   S.subCart=S.db.collection("carteiras").onSnapshot(snap=>{ S.carteiras=new Set(snap.docs.filter(d=>(d.data()||{}).ativa!==false).map(d=>d.id)); },()=>{});
 }
@@ -7775,7 +7780,96 @@ async function temCarteira(id){
 function ajusteTransf(entId,de,ate){
   let v=0; (S.transf||[]).forEach(x=>{ if(x.status!=="aprovada" || !x.dataAprov || x.dataAprov<de || x.dataAprov>ate) return;
     if(x.para===entId) v+=num(x.valor); if(x.de===entId) v-=num(x.valor); });
+  v+=ajusteOcorr("entregador",entId,de,ate);
   return Math.round(v*100)/100;
+}
+/* ---------- OCORRÊNCIAS (só a central lança) ----------
+   vales/oc-<id> = {tipo:"ocorrencia", pagaTipo, pagaId, pagaNome, recebeTipo, recebeId, recebeNome, valor, data, motivo, pedidoId, numero, criadoEm, criadoPor}
+   tipos: entregador | comercio | central. Entregador: quem paga tem o valor descontado, quem recebe ganha o valor.
+   Comércio (fatura = o que ele deve à central): quem paga soma na fatura, quem recebe desconta. */
+S.ocorr=[];
+function ajusteOcorr(tipo,id,de,ate){
+  let v=0; (S.ocorr||[]).forEach(o=>{ if(!o.data||o.data<de||o.data>ate) return;
+    const val=num(o.valor), paga=o.pagaTipo===tipo&&o.pagaId===id, rec=o.recebeTipo===tipo&&o.recebeId===id;
+    if(tipo==="entregador"){ if(paga) v-=val; if(rec) v+=val; }
+    else { if(paga) v+=val; if(rec) v-=val; } });
+  return Math.round(v*100)/100;
+}
+const ROT_OC={entregador:"Entregador",comercio:"Comércio",central:"Central"};
+function listaComerciosOc(){ const m=new Map(); [...(S.comercios||[]),...(S.empresas||[])].forEach(c=>{ if(c&&c.nome){ const k=slug(c.nome); if(!m.has(k)) m.set(k,c.nome); } }); return [...m].sort((a,b)=>a[1].localeCompare(b[1])); }
+function abrirNovaOcorrencia(pre,depois){
+  pre=pre||{};
+  const tipoSel=(id,val,excluir)=>h("select",{class:"inp",id},...["entregador","comercio","central"].map(t=>h("option",{value:t,text:ROT_OC[t],selected:t===val})));
+  const quemSel=(id,tipo,val)=>{ const s=h("select",{class:"inp",id});
+    const ench=t=>{ s.replaceChildren(); s.hidden=t==="central";
+      if(t==="entregador"){ s.append(h("option",{value:"",text:"Escolha o entregador"}),...(S.equipe||[]).filter(m=>m.ativo!==false).sort(porFavorito).map(m=>h("option",{value:m.id,text:rotEnt(m)}))); }
+      else if(t==="comercio"){ s.append(h("option",{value:"",text:"Escolha o comércio"}),...listaComerciosOc().map(([k,n])=>h("option",{value:k,text:n}))); } };
+    ench(tipo); if(val) s.value=val; s._ench=ench; return s; };
+  const tP=tipoSel("ocTP",pre.pagaTipo||"entregador"), qP=quemSel("ocQP",pre.pagaTipo||"entregador",pre.pagaId);
+  const tR=tipoSel("ocTR",pre.recebeTipo||"central"), qR=quemSel("ocQR",pre.recebeTipo||"central",pre.recebeId);
+  tP.addEventListener("change",()=>qP._ench(tP.value)); tR.addEventListener("change",()=>qR._ench(tR.value));
+  const fVal=h("input",{class:"inp num",id:"ocVal",inputmode:"decimal",placeholder:"0,00",value:pre.valor?String(pre.valor.toFixed(2)).replace(".",","):""});
+  const fData=h("input",{class:"inp",id:"ocData",type:"date",value:pre.data||hoje()});
+  const fMot=h("textarea",{class:"inp",id:"ocMot",rows:"2",maxlength:"300",placeholder:"Ex.: ficou com a taxa de entrega que o comércio pagou"},pre.motivo||"");
+  const msg=h("div",{class:"aviso",hidden:true});
+  const ok=h("button",{class:"btn full",type:"button"},"Salvar ocorrência");
+  ok.addEventListener("click",async()=>{
+    msg.hidden=true; const erro=t=>{ msg.hidden=false; msg.textContent=t; };
+    const pT=tP.value,pI=pT==="central"?"central":qP.value, rT=tR.value,rI=rT==="central"?"central":qR.value;
+    if(!pI) return erro("Escolha quem paga."); if(!rI) return erro("Escolha quem recebe.");
+    if(pT===rT && pI===rI) return erro("Quem paga e quem recebe não podem ser o mesmo.");
+    const v=num(fVal.value); if(!(v>0)) return erro("Informe o valor.");
+    if(!fData.value) return erro("Informe a data."); if(!fMot.value.trim()) return erro("Escreva o motivo.");
+    const nomeDe=(t,i)=>t==="central"?"Central":t==="entregador"?nomeEnt(i):((listaComerciosOc().find(([k])=>k===i)||[])[1]||i);
+    ok.disabled=true; ok.textContent="Salvando…";
+    const id="oc"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), ag=new Date().toISOString();
+    const d={tipo:"ocorrencia",pagaTipo:pT,pagaId:pI,pagaNome:nomeDe(pT,pI),recebeTipo:rT,recebeId:rI,recebeNome:nomeDe(rT,rI),valor:v,data:fData.value,motivo:fMot.value.trim(),
+      pedidoId:pre.pedidoId||"",numero:pre.numero||"",pedidoPath:pre.pedidoPath||"",criadoEm:ag,criadoPor:S.uid||""};
+    try{ await comRetry(()=>S.db.doc("vales/"+id).set(d));
+      // avisa o entregador envolvido
+      for(const [t,i,sinal] of [[pT,pI,"−"],[rT,rI,"+"]]) if(t==="entregador"){ const m=membro(i); if(m&&m.uid) S.db.doc("recados/"+id+"-"+(sinal==="+"?"r":"p")).set({tipo:"aviso",para:m.uid,paraNome:m.nome||"",de:"Central",deUid:S.uid||"",
+        texto:"⚠️ Ocorrência "+(sinal==="−"?"(desconto)":"(crédito)")+": "+sinal+" "+fmt(v)+" · "+d.motivo+(d.numero?" · pedido #"+d.numero:""),criadoEm:ag}).catch(()=>{}); }
+      fechar(); toast("Ocorrência salva"); if(depois) depois(); }
+    catch(e){ ok.disabled=false; ok.textContent="Salvar ocorrência"; erro("Não foi possível salvar ("+(e&&e.code||"erro")+")."); }
+  });
+  const fechar=abrirSheet("⚠️ Nova ocorrência",[
+    pre.numero?h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Pedido #"+pre.numero+(pre.cliente?" · "+pre.cliente:"")}):null,
+    h("div",{class:"campo"},h("label",{for:"ocTP",text:"Quem paga"}),tP,qP),
+    h("div",{class:"campo"},h("label",{for:"ocTR",text:"Quem recebe"}),tR,qR),
+    h("div",{class:"linha"},h("div",{class:"campo"},h("label",{for:"ocVal",text:"Valor (R$)"}),fVal),h("div",{class:"campo"},h("label",{for:"ocData",text:"Data"}),fData)),
+    h("div",{class:"campo"},h("label",{for:"ocMot",text:"Motivo"}),fMot),
+    h("p",{class:"muted",style:"margin:0;font-size:12px",text:"Entregador que paga tem o valor descontado no pagamento dele; que recebe, ganha o valor. Comércio que paga tem o valor somado na fatura; que recebe, descontado."}),
+    msg,ok]);
+}
+function abrirOcorrencias(){
+  let filtro="todos", mes=hoje().slice(0,7);
+  const lista=h("div",{style:"display:flex;flex-direction:column;gap:8px"});
+  const fMes=h("input",{class:"inp",type:"month",value:mes,style:"max-width:170px","aria-label":"Mês"});
+  const fTipo=h("select",{class:"inp",style:"max-width:190px","aria-label":"Filtro"},
+    h("option",{value:"todos",text:"Todas"}),h("option",{value:"entregador",text:"Envolvendo entregador"}),h("option",{value:"comercio",text:"Envolvendo comércio"}));
+  const desenha=()=>{
+    const l=(S.ocorr||[]).filter(o=>String(o.data||"").slice(0,7)===mes && (filtro==="todos"||o.pagaTipo===filtro||o.recebeTipo===filtro))
+      .sort((a,b)=>String(b.data+b.criadoEm).localeCompare(String(a.data+a.criadoEm)));
+    const tot=l.reduce((s2,o)=>s2+num(o.valor),0);
+    lista.replaceChildren(h("p",{class:"muted",style:"margin:0;font-size:13px",text:l.length+(l.length===1?" ocorrência":" ocorrências")+" · "+fmt(tot)}),
+      ...(l.length?l.map(o=>{ const del=h("button",{class:"mini-bt",type:"button",style:"color:var(--bad)"},"Excluir"); let arm=false;
+        del.addEventListener("click",async()=>{ if(!arm){ arm=true; del.textContent="Confirmar"; setTimeout(()=>{arm=false;del.textContent="Excluir";},3000); return; }
+          try{ await S.db.doc(o._path).delete(); toast("Ocorrência excluída"); }catch(e){ toast("Não foi possível excluir."); } });
+        return h("div",{class:"painel",style:"gap:4px;padding:10px 12px"},
+          h("div",{style:"display:flex;justify-content:space-between;gap:8px;align-items:center"},h("b",{class:"num",style:"color:var(--bad)",text:fmt(num(o.valor))}),
+            h("span",{class:"muted num",style:"font-size:12px",text:String(o.data||"").split("-").reverse().join("/")}),del),
+          h("span",{style:"font-size:14px"},"Paga: ",h("b",{text:(ROT_OC[o.pagaTipo]||"")+(o.pagaTipo!=="central"?" · "+(o.pagaNome||""):"")}),"  →  Recebe: ",h("b",{text:(ROT_OC[o.recebeTipo]||"")+(o.recebeTipo!=="central"?" · "+(o.recebeNome||""):"")})),
+          h("span",{class:"muted",style:"font-size:13px",text:(o.motivo||"")+(o.numero?" · pedido #"+o.numero:"")})); })
+      :[h("p",{class:"muted",style:"margin:0",text:"Nenhuma ocorrência neste mês."})]));
+  };
+  fMes.addEventListener("change",()=>{ mes=fMes.value||hoje().slice(0,7); desenha(); });
+  fTipo.addEventListener("change",()=>{ filtro=fTipo.value; desenha(); });
+  const nova=h("button",{class:"btn",type:"button"},"＋ Nova ocorrência");
+  nova.addEventListener("click",()=>abrirNovaOcorrencia({},()=>setTimeout(desenha,600)));
+  desenha();
+  const vivo=setInterval(()=>{ if(!document.body.contains(lista)) clearInterval(vivo); else desenha(); },3000);
+  mostrarPagina("Financeiro","⚠️ Ocorrências",[h("p",{class:"muted",style:"margin:0;font-size:13px",text:"Descontos e acréscimos combinados: quem paga e quem recebe. Entram sozinhos no pagamento do entregador e na fatura do comércio."}),
+    nova,h("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},fMes,fTipo),lista]);
 }
 const reservadoTransf = entId => (S.transf||[]).filter(x=>x.de===entId && x.status==="pendente").reduce((s,x)=>s+num(x.valor),0);
 async function equipeTodos(){ if(central() && S.equipe && S.equipe.length) return S.equipe; try{ const sn=await S.db.collection("equipe").get(); return sn.docs.map(d=>({id:d.id,...d.data()})).filter(e=>e.nome); }catch(e){ return S.equipe||[]; } }
@@ -8166,7 +8260,7 @@ async function calcularFatura(){
   const linhas=semanas.filter(([a])=>a<=t).map(([a,f,rot])=>{
     const itens=ps.filter(p=>p.data>=a&&p.data<=f);
     const fechada=porSemana?f<t:true, pagos=itens.filter(p=>p[campo]), pago=itens.length>0&&pagos.length===itens.length;
-    const aj=com?0:ajusteTransf(quem,a,f);
+    const aj=com?ajusteOcorr("comercio",quem,a,f):ajusteTransf(quem,a,f);
     return {a,f,rot,itens,fechada,pago,parcial:pagos.length>0&&!pago,valor:valorDe(itens)+aj,aberto:valorDe(itens.filter(p=>!p[campo]))+aj,ajTransf:aj,
       pagoEm:pago?itens.map(p=>p[campo]).sort().pop():""};
   });
@@ -8287,7 +8381,7 @@ async function calcularFaturaGeral(out,com,mes,minha){
   const m=new Map(); ps.forEach(p=>{ const k=com?slug(p.coletaEmpresa||""):(p.entregadorId||""); if(!k) return; if(!m.has(k)) m.set(k,[]); m.get(k).push(p); });
   const sel=$("#fatQuem");
   const nomeDe=k=>{ if(!com) return nomeEnt(k); const o=[...sel.options].find(o=>o.value===k||slug(o.text)===k); return o?o.text:k; };
-  const linhas=[...m].map(([k,itens])=>{ const aj=com?0:ajusteTransf(k,de,ate); return {k,nome:nomeDe(k),n:itens.length,total:valorDe(itens)+aj,pago:valorDe(itens.filter(p=>p[campo])),
+  const linhas=[...m].map(([k,itens])=>{ const aj=com?ajusteOcorr("comercio",k,de,ate):ajusteTransf(k,de,ate); return {k,nome:nomeDe(k),n:itens.length,total:valorDe(itens)+aj,pago:valorDe(itens.filter(p=>p[campo])),
     aPagar:valorDe(itens.filter(p=>!p[campo]&&fechado(p)))+aj,andamento:valorDe(itens.filter(p=>!p[campo]&&!fechado(p)))}; })
     .sort((a,b)=>b.aPagar-a.aPagar||a.nome.localeCompare(b.nome));
   // só o que está em aberto (entregador ou comércio): quem já está todo pago/recebido sai da lista e o pago não soma
@@ -10432,7 +10526,7 @@ function fechamentoCentral(ent,de,ate){
   const box=h("div",{class:"view",style:"display:flex;flex-direction:column;gap:10px"});
   const desenhar=async()=>{
     let vales=[];
-    try{ const snap=await S.db.collection("vales").get(); vales=snap.docs.map(d=>({id:d.id,_path:"vales/"+d.id,...d.data()})).filter(v=>v.data>=de && v.data<=ate).sort((a,b)=>String(a.data).localeCompare(String(b.data))); }catch(e){}
+    try{ const snap=await S.db.collection("vales").get(); vales=snap.docs.map(d=>({id:d.id,_path:"vales/"+d.id,...d.data()})).filter(v=>v.tipo!=="ocorrencia" && v.data>=de && v.data<=ate).sort((a,b)=>String(a.data).localeCompare(String(b.data))); }catch(e){}
     // empresa principal = a que mais teve entregas no período (ex.: Canaã)
     const contEmp={}; ent.forEach(p=>{ const k=slug(p.coletaEmpresa||""); if(k) contEmp[k]=(contEmp[k]||0)+1; });
     const kPrin=Object.keys(contEmp).sort((a,b)=>contEmp[b]-contEmp[a])[0]||"";
