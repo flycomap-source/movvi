@@ -3505,7 +3505,11 @@ function cartaoPedidoBase(p){
     if(p.status==="solicitado" && p.emPreparo && p._path){
       const bp=h("button",{class:"btn",type:"button",style:"background:var(--ok);border-color:var(--ok);flex:1"},"✅ Pronto para entrega");
       bp.addEventListener("click",async e=>{ e.stopPropagation(); bp.disabled=true; bp.textContent="Enviando…";
-        try{ await comRetry(()=>S.db.doc(p._path).update({emPreparo:false,prontoEm:new Date().toISOString()})); toast("Pedido pronto · enviado para entrega"); }
+        try{ await comRetry(()=>S.db.doc(p._path).update({emPreparo:false,prontoEm:new Date().toISOString(),prontoPor:"comercio"}));
+          // confere no servidor se gravou mesmo
+          const v=await S.db.doc(p._path).get().catch(()=>null);
+          if(v && v.exists && (v.data()||{}).emPreparo){ await S.db.doc(p._path).update({emPreparo:false}); }
+          toast("Pedido pronto · enviado para entrega"); }
         catch(er){ bp.disabled=false; bp.textContent="✅ Pronto para entrega"; toast("Não foi possível avisar ("+(er&&er.code||"erro")+")."); } });
       if(p.vistoCentralEm) card.append(h("div",{style:"font-size:13px;color:var(--ok);font-weight:600;margin:2px 0 6px",text:"✅ Central recebeu às "+new Date(p.vistoCentralEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}));
       acoes.append(bp); card.append(acoes); return card;
