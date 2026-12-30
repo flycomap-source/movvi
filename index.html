@@ -2349,6 +2349,7 @@ async function buscarDiasAnteriores(){
 }
 let renderMarcado=false;
 function renderPedidos(){
+  if(comercio()) assinarRecebidos();
   if(renderMarcado) return; renderMarcado=true;
   const vai=()=>{ if(!renderMarcado) return; renderMarcado=false; renderPedidosAgora(); };
   if(document.visibilityState==="visible") requestAnimationFrame(vai); else setTimeout(vai,250);
@@ -2471,6 +2472,10 @@ function renderPedidosAgora(){
     caixa("trocoPix","Troco a enviar",tp.length,"var(--bad)",corpo=>tp.forEach(p=>corpo.append(emLinhas()?linhaTrocoPix(p):cartaoTrocoPix(p))));
     const sec=box.lastElementChild; if(tp.length && sec){ sec.style.cssText+=";border:2px solid var(--bad);border-radius:14px;padding:8px;background:#fef2f2"; }
   }
+  // central: pedidos em preparo ficam num quadro próprio; só vão para "Aguardando" quando o comércio marca pronto
+  const listaPreparo=central()?listaAbertas.filter(p=>p.emPreparo):[];
+  if(listaPreparo.length){ for(let i=listaAbertas.length-1;i>=0;i--) if(listaAbertas[i].emPreparo) listaAbertas.splice(i,1);
+    caixa("preparo","👨‍🍳 Em preparo",listaPreparo.length,"#8d6e63",corpo=>listaPreparo.forEach(o=>corpo.append(cartaoSolicitacaoLoja(o)))); }
   caixa("disponiveis",central()?"Aguardando um entregador aceitar":"Entregas disponíveis",listaAbertas.length,"var(--laranja)",
     corpo=>{
       if(!central() && S.modo==="entregador" && listaAbertas.length>=5){
@@ -3502,6 +3507,7 @@ function cartaoPedidoBase(p){
       bp.addEventListener("click",async e=>{ e.stopPropagation(); bp.disabled=true; bp.textContent="Enviando…";
         try{ await comRetry(()=>S.db.doc(p._path).update({emPreparo:false,prontoEm:new Date().toISOString()})); toast("Pedido pronto · enviado para entrega"); }
         catch(er){ bp.disabled=false; bp.textContent="✅ Pronto para entrega"; toast("Não foi possível avisar ("+(er&&er.code||"erro")+")."); } });
+      if(p.vistoCentralEm) card.append(h("div",{style:"font-size:13px;color:var(--ok);font-weight:600;margin:2px 0 6px",text:"✅ Central recebeu às "+new Date(p.vistoCentralEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}));
       acoes.append(bp); card.append(acoes); return card;
     }
     if(!entregue) acoes.append(h("span",{class:"muted",style:"font-size:13px;flex:1",text: p.status==="aceita" ? "Entregador indo coletar seu pedido" : p.status==="a_caminho" ? "Entregador em rota" : p.status==="recusado" ? "A central não pôde atender este pedido" : "Aguardando um entregador aceitar"}));
@@ -4028,6 +4034,7 @@ function assinarCentralExtras(){
           // Busca aí: ganha número do pedido; só vai para os entregadores depois que a central confirma o Pix da taxa
           if(p.busca && !p.numero && !S.numerandoBusca?.[p.id]){ (S.numerandoBusca=S.numerandoBusca||{})[p.id]=1;
             proximoNumero(1).then(n=>S.db.doc(p._path).update({numero:String(n).padStart(6,"0")})).catch(()=>{ delete S.numerandoBusca[p.id]; }); }
+          if(!c.busca && !p.vistoCentralEm) marcarVistoCentral(p);
           if(p.emPreparo){ if(ch.type==="added" && !primeira) novoPedido("Novo pedido em preparo · "+(p.coletaEmpresa||c.nome)); }
           else if(p.entregadorPre && !p.publicado && !(S.designandoPre=S.designandoPre||{})[p.id]){ S.designandoPre[p.id]=1;
             designar(p,p.entregadorPre).then(()=>toast("Pedido pronto · enviado para "+nomeEnt(p.entregadorPre))).catch(e=>{ delete S.designandoPre[p.id]; console.warn("designar pre",e); }); }
@@ -4194,6 +4201,43 @@ document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){ saiuEm=Date.now(); return; }
   if(saiuEm && Date.now()-saiuEm>60*1000) setTimeout(avisarAoAbrir,1500);
 });
+/* central viu o pedido do comércio: grava e avisa o comércio (aviso + som) */
+function marcarVistoCentral(p){
+  if(!central() || !p || !p._path || !p.lojaUid || p.vistoCentralEm) return;
+  if(document.visibilityState!=="visible"){ (S.vistoPend=S.vistoPend||{})[p._path]=p; return; }
+  const m=(S.vistoFeito=S.vistoFeito||{}); if(m[p._path]) return; m[p._path]=1;
+  const ag=new Date().toISOString();
+  S.db.doc(p._path).update({vistoCentralEm:ag}).then(()=>{
+    S.db.doc("recados/recebido-"+p.id).set({tipo:"recebido",para:p.lojaUid,de:"Central Movvi+",deUid:S.uid||"",pedidoId:p.id||"",pedidoPath:p._path,
+      texto:"✅ A central já recebeu seu pedido"+(p.cliente?" · "+p.cliente:""),criadoEm:ag,lidoEm:ag,abertoEm:ag}).catch(()=>{});
+  }).catch(()=>{ delete m[p._path]; });
+}
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState!=="visible"||!S.vistoPend) return;
+  const l=Object.values(S.vistoPend); S.vistoPend={}; l.forEach(p=>{ const at=[].concat(...Object.values(S.lojaPedidos||{})).find(x=>x._path===p._path); if(at) marcarVistoCentral(at); }); });
+/* comércio: aviso na tela por 3 segundos quando a central recebe o pedido */
+let subRecebidos=null;
+function assinarRecebidos(){
+  if(!S.db||!comercio()||!S.uid) return;
+  if(subRecebidos){ if(subRecebidos.uid===S.uid) return; try{ subRecebidos(); }catch(e){} subRecebidos=null; }
+  let primeira=true; const uidSub=S.uid;
+  subRecebidos=S.db.collection("lojas/"+S.uid+"/pedidos").where("status","==","solicitado").onSnapshot(snap=>{
+    let vistos={}; try{ vistos=JSON.parse(localStorage.getItem("movvi.vistoCentral")||"{}"); }catch(e){}
+    snap.docChanges().forEach(ch=>{ const d=ch.doc.data()||{}; if(!d.vistoCentralEm || vistos[ch.doc.id]) return;
+      vistos[ch.doc.id]=1; if(!primeira) avisoRecebido(d); });
+    try{ localStorage.setItem("movvi.vistoCentral",JSON.stringify(vistos)); }catch(e){}
+    primeira=false;
+  },()=>{});
+  subRecebidos.uid=uidSub;
+}
+function avisoRecebido(d){
+  try{ bip(); }catch(e){}
+  try{ navigator.vibrate&&navigator.vibrate([120,60,120]); }catch(e){}
+  const el=h("div",{role:"status",style:"position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:300;background:#fff;color:var(--ink);border:3px solid var(--ok);border-radius:18px;padding:22px 26px;box-shadow:0 18px 50px rgba(10,11,40,.35);text-align:center;max-width:86vw;font-weight:700"},
+    h("div",{style:"font-size:44px;line-height:1",text:"✅"}),
+    h("div",{style:"font-size:19px;margin-top:8px",text:"A central já recebeu seu pedido"}),
+    d.cliente?h("div",{class:"muted",style:"font-size:14px;margin-top:4px;font-weight:500",text:d.cliente}):null);
+  document.body.append(el); setTimeout(()=>el.remove(),3000);
+}
 function novoPedido(msg){ bip(); toast(msg); try{ document.title="(!) Movvi+ Entregas"; setTimeout(()=>{document.title="Movvi+ Entregas";},6000); }catch(e){} }
 function alerta(msg){ toast(msg); try{ document.title="(!) Movvi+ Entregas"; setTimeout(()=>{document.title="Movvi+ Entregas";},6000); }catch(e){} }
 
@@ -4367,7 +4411,7 @@ function cliPorTel(t){ const id=idCliente(t), d=digTel(t); if(!d) return null;
   return (S.clientes||[]).find(c=>c.id===id) || (S.clientes||[]).find(c=>Array.isArray(c.aliasTels)&&c.aliasTels.includes(d)) || null; }
 function juntaEnderecos(a,b){ const out=[...(a||[])]; (b||[]).forEach(x=>{ if(x&&x.endereco&&!out.some(y=>semAcento(y.endereco)===semAcento(x.endereco))) out.push(x); }); return out; }
 function garantirClientes(){
-  assinarMeusCodigos();
+  assinarMeusCodigos(); assinarRecebidos();
   const col=colClientes();
   if(!S.db || (subClientes && colClientesAtual===col)) return;
   if(subClientes) subClientes();
@@ -10115,7 +10159,7 @@ function mostrarPixCentral(r){
 /* 💌 cartinha amarela (entregador e comércio): guarda todos os recados da central e do comércio;
    o número vermelho mostra quantos ainda não foram abertos na cartinha */
 const DIAS_CARTINHA=30;
-const recadoDaCaixa=r=>r && r.tipo!=="chat" && r.tipo!=="teste" && r.tipo!=="pix" && String(r.texto||"").trim() && r.deUid!==S.uid && (Date.parse(r.criadoEm)||0)>=Date.now()-DIAS_CARTINHA*86400000;
+const recadoDaCaixa=r=>r && r.tipo!=="chat" && r.tipo!=="teste" && r.tipo!=="pix" && r.tipo!=="recebido" && String(r.texto||"").trim() && r.deUid!==S.uid && (Date.parse(r.criadoEm)||0)>=Date.now()-DIAS_CARTINHA*86400000;
 function atuCartinha(){
   let b=document.getElementById("btCartinha");
   const n=(S.meusRecados||[]).filter(r=>recadoDaCaixa(r) && !r.abertoEm).length;
