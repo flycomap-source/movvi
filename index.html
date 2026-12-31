@@ -4296,6 +4296,16 @@ function avisoRecebido(d){
     d.cliente?h("div",{class:"muted",style:"font-size:14px;margin-top:4px;font-weight:500",text:d.cliente}):null);
   document.body.append(el); setTimeout(()=>el.remove(),3000);
 }
+/* mensagem clara quando a leitura da comanda falha (mostra se acabou o crédito da IA) */
+function motivoFalhaIA(e){
+  const m=String((e&&e.message)||""), c=(e&&e.code)||"";
+  if(c==="rate_limited") return "Muitas leituras seguidas. Tente de novo em instantes.";
+  if(/credit|balance|billing|saldo/i.test(m)) return "Acabou o crédito da leitura (IA). Recarregue o saldo na Anthropic e tente de novo.";
+  if(c==="sem_chave") return "A leitura está sem a chave da IA configurada.";
+  if(c==="sem_acesso"||c==="sem_login") return "Sua conta não tem acesso à leitura.";
+  if(/fetch|network|Failed/i.test(m)) return "Sem internet para ler a comanda. Tente de novo.";
+  return "Não foi possível ler a comanda"+(m?" ("+m.slice(0,80)+")":"")+". Preencha à mão.";
+}
 function novoPedido(msg){ bip(); toast(msg); try{ document.title="(!) Movvi+ Entregas"; setTimeout(()=>{document.title="Movvi+ Entregas";},6000); }catch(e){} }
 function alerta(msg){ toast(msg); try{ document.title="(!) Movvi+ Entregas"; setTimeout(()=>{document.title="Movvi+ Entregas";},6000); }catch(e){} }
 
@@ -5376,7 +5386,7 @@ function abrirRota(op){
       // tira as paradas que ficaram em branco (não aparecem "2 paradas" quando só tem uma comanda)
       for(let i=paradas.length-1;i>=0;i--) if(paradas[i]!==st && vazia(paradas[i])) paradas.splice(i,1);
       desenhar();
-    }catch(e){ toast(e&&e.code==="rate_limited"?"Muitas leituras seguidas. Tente de novo em instantes.":"Não foi possível ler uma comanda. Preencha à mão."); }
+    }catch(e){ toast(motivoFalhaIA(e)); }
     lendo--; scanSt.textContent=lendo?"Lendo "+lendo+(lendo>1?" comandas…":" comanda…"):"Pronto. Confira as paradas e toque em Escanear para a próxima."; 
   }
   const ler=f=>{ let pronta=prepararImagem(f); f=null; filaScan=filaScan.then(async()=>{ const img=await pronta; pronta=null; await lerParaParada(img); salvarRascCentral(); }); };
