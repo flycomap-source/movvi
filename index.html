@@ -5349,7 +5349,11 @@ function abrirRota(op){
   async function lerParaParada(f){
     lendo++; scanSt.hidden=false; scanSt.textContent="Lendo "+lendo+(lendo>1?" comandas…":" comanda…");
     try{
-      const r=await S.sample.json(PROMPT_COMANDA,{images:f})||{};
+      // reduz a foto antes de mandar (foto da câmera inteira é grande demais e a leitura falhava); tenta 2 vezes
+      let img=await prepararImagem(f); f=null; let r;
+      try{ r=await S.sample.json(PROMPT_COMANDA,{images:img})||{}; }
+      catch(e1){ if(e1&&e1.code==="rate_limited") throw e1; await new Promise(ok=>setTimeout(ok,1500)); r=await S.sample.json(PROMPT_COMANDA,{images:img})||{}; }
+      img=null;
       const telEnd=String(r.telefone||"").replace(/\D/g,""), telCad=String(r.telefoneCadastro||"").replace(/\D/g,"");
       const trocado=r.enderecoTrocado===true||r.enderecoTrocado==="true";
       const tel=telEnd||(trocado?"":telCad), emprestado=trocado||!!(telEnd&&telCad&&digTel(telEnd)!==digTel(telCad));
