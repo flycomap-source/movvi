@@ -3481,7 +3481,11 @@ function cartaoPedidoBase(p){
           taxaVisivel(p)?h("span",{class:"num",style:"font-size:13px;font-weight:800",text:"Taxa "+fmt(taxaVisivel(p))}):null,
           g.base>0?h("span",{class:"num",style:"font-size:12px;font-weight:700;white-space:nowrap",text:fmt(g.base)}):null,
           g.total>0&&g.total!==g.base?h("span",{class:"num",style:"font-size:12px;font-weight:900;color:var(--ok);white-space:nowrap",text:fmt(g.total)}):null); })()
-      : comercio() ? (()=>{ const g=partesGanho(p); return g.base>0?h("div",{style:"display:flex;flex-direction:column;align-items:flex-end;gap:1px"},
+      : comercio() ? (()=>{ const g=partesGanho(p);
+          // delivery: mostra a taxa que o comércio paga; só mostra o valor do entregador quando ele ganha mais que essa taxa
+          if(ehDelivery(S.euNome) && num(p.taxaCobrada)>0){ const v=Math.max(num(p.taxaCobrada),g.total);
+            return h("span",{class:"num",style:"font-size:13px;font-weight:800;white-space:nowrap;"+(v>num(p.taxaCobrada)?"color:var(--ok)":""),text:"Taxa "+fmt(v)}); }
+          return g.base>0?h("div",{style:"display:flex;flex-direction:column;align-items:flex-end;gap:1px"},
           h("span",{class:"num",style:"font-size:12px;font-weight:700;white-space:nowrap",text:fmt(g.base)}),
           g.total>0&&g.total!==g.base?h("span",{class:"num",style:"font-size:12px;font-weight:900;color:var(--ok);white-space:nowrap",text:fmt(g.total)}):null):null; })()
       : taxaVisivel(p)?h("span",{class:"num",style:"font-size:13px;font-weight:800",text:"Taxa "+fmt(taxaVisivel(p))}):null);
