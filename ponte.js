@@ -81,7 +81,7 @@
     }
   }, 15000);
   // o próprio aparelho gravou: atualiza as telas na hora, sem esperar o aviso do servidor (que pode atrasar)
-  const avisarLocal = (col, path) => { setTimeout(() => { (ouvintes.get(col) || []).forEach((fn) => fn()); (ouvintesDoc.get(path) || []).forEach((fn) => fn()); }, 0); };
+  const avisarLocal = (col, path) => { setTimeout(() => { (ouvintes.get(col) || []).forEach((fn) => fn({ local: true })); (ouvintesDoc.get(path) || []).forEach((fn) => fn({ local: true })); }, 0); };
   const somar = (mapa, k, fn) => { if (!mapa.has(k)) mapa.set(k, new Set()); mapa.get(k).add(fn); return () => { const s = mapa.get(k); if (s) { s.delete(fn); if (!s.size) mapa.delete(k); } }; };
   // quando o celular volta do segundo plano, recarrega tudo
   // (economia de internet: só se ficou mais de 1 minuto fora; o canal ao vivo cobre o resto)
@@ -124,6 +124,21 @@
     return linhas;
   }
 
+  // só os endereços (path) dos documentos: bem leve, serve para descobrir o que foi apagado enquanto o app estava fechado
+  async function buscarPaths(col, filtros, ordem) {
+    const paths = []; const passo = 1000; let ini = 0;
+    while (true) {
+      let q = sb.from("docs").select("path").eq("col", col);
+      q = aplicarFiltros(q, filtros, ordem, 0).range(ini, ini + passo - 1);
+      const { data, error } = await q;
+      if (error) throw erro(error);
+      data.forEach((l) => paths.push(l.path));
+      if (data.length < passo) break;
+      ini += passo;
+    }
+    return new Set(paths);
+  }
+
   function queryRef(col, filtros = [], ordem = [], limite = 0) {
     const self = {
       id: partes(col).slice(-1)[0], path: col,
@@ -142,7 +157,7 @@
         let estado = null; // path -> linha {path,data}: espelho local da consulta
         // economia de internet: depois da 1ª carga, ao voltar ao app / após gravar, busca só o que mudou
         // desde a última vez (updated_at). Carga completa só na 1ª vez, em consultas com limite ou a cada 10 min.
-        let ultima = 0, ultimaCompleta = 0, pedeCompleta = false;   // ultima = maior updated_at visto (ms)
+        let ultima = 0, ultimaCompleta = 0, pedeCompleta = false, checarApagados = false;   // ultima = maior updated_at visto (ms)
         const DEZ_MIN = 24 * 60 * 60 * 1000;   // carga completa só ao abrir o app (ou 1x por dia); no resto, só o que mudou
         const ms = (t) => { if (!t) return 0; const x = Date.parse(String(t).replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")); return isNaN(x) ? 0 : x; };
         const marcaUltima = (linhas) => { linhas.forEach((l) => { const x = ms(l && l.updated_at); if (x > ultima) ultima = x; }); };
@@ -159,11 +174,25 @@
           anterior = atual;
           if (primeira || mud.length) cb(QuerySnap(docs, mud));
         };
+        // guarda no celular o que já baixou: ao abrir o app de novo busca só o que entrou/mudou (conferência completa 1x por dia)
+        const chaveCache = limite ? null : "movvi.q." + ((sessao && sessao.user && sessao.user.id) || "") + "|" + col + "|" + JSON.stringify(filtros) + "|" + JSON.stringify(ordem);
+        const diaLocal = (t) => { const d = new Date(t); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
+        const lerCache = () => { if (!chaveCache) return null; try { const c = JSON.parse(localStorage.getItem(chaveCache) || "null");
+          return c && Array.isArray(c.linhas) && c.completaEm && diaLocal(c.completaEm) === diaLocal(Date.now()) ? c : null; } catch (_) { return null; } };
+        let timerCache = 0;
+        const salvarCache = () => { if (!chaveCache || !estado) return; clearTimeout(timerCache); timerCache = setTimeout(() => {
+          try { const txt = JSON.stringify({ linhas: [...estado.values()], ultima, completaEm: ultimaCompleta });
+            if (txt.length > 1500000) { localStorage.removeItem(chaveCache); return; }
+            try { localStorage.setItem(chaveCache, txt); }
+            catch (_) { Object.keys(localStorage).filter((k) => k.startsWith("movvi.q.") && k !== chaveCache).forEach((k) => localStorage.removeItem(k)); try { localStorage.setItem(chaveCache, txt); } catch (__) {} }
+          } catch (_) {} }, 1500); };
         const rodar = async () => {
           if (!vivo) return;
           if (rodando) { denovo = true; return; }
           rodando = true;
           const completa = pedeCompleta; pedeCompleta = false;
+          if (!estado && !completa) { const c = lerCache(); if (c) { estado = new Map(c.linhas.map((l) => [l.path, l])); ultima = c.ultima || 0; ultimaCompleta = c.completaEm; rodar.ja = true; checarApagados = true; publicar(ordenar([...estado.values()]), true); } }
+          const conferirApagados = checarApagados; checarApagados = false;
           try {
             if (!completa && estado && !limite && ultima && Date.now() - ultimaCompleta < DEZ_MIN) {
               const desde = new Date(ultima - 2000).toISOString();   // 2 s de folga
@@ -171,9 +200,11 @@
               if (error) throw error;
               if (!vivo) return;
               if (data.length < 1000) {
+                if (conferirApagados) { const vivos = await buscarPaths(col, filtros, ordem); if (!vivo) return; [...estado.keys()].forEach((k) => { if (!vivos.has(k)) estado.delete(k); }); }
                 data.forEach((l) => { if (confere(l.data)) estado.set(l.path, l); else estado.delete(l.path); });
                 marcaUltima(data);
                 publicar(ordenar([...estado.values()]), false);
+                salvarCache();
                 return;
               }
             }
@@ -183,6 +214,7 @@
             ultima = 0; marcaUltima(linhas); ultimaCompleta = Date.now();
             const primeira = !rodar.ja; rodar.ja = true;
             publicar(linhas, primeira);
+            salvarCache();
           } catch (e) { if (cbErro) cbErro(erro(e)); else console.warn("onSnapshot", col, e); }
           finally { rodando = false; if (denovo) { denovo = false; agendar("delta"); } }
         };
@@ -209,12 +241,13 @@
           // sem o dado da mudança (gravação local, volta do segundo plano, reconexão) ou consulta com limite: busca de novo
           const novoReg = p && p.new && p.new.path ? p.new : null, velho = p && p.old && p.old.path ? p.old : null;
           if (limite || !estado) { agendar(); return; }
-          if (!p || rodando || (!novoReg && !velho) || (novoReg && novoReg.data === undefined)) { agendar("delta"); return; }
+          if (!p || rodando || (!novoReg && !velho) || (novoReg && novoReg.data === undefined)) { if (!p) checarApagados = true; agendar("delta"); return; }
           const path = (novoReg || velho).path;
           if (novoReg) marcaUltima([novoReg]);
           if (novoReg && confere(novoReg.data)) estado.set(path, { path, data: novoReg.data, updated_at: novoReg.updated_at });
           else estado.delete(path);
           publicar(ordenar([...estado.values()]), false);
+          salvarCache();
         };
         ligarCanal();
         const tirar = somar(ouvintes, col, aoEvento);
@@ -537,7 +570,7 @@
     liberar();
   }
   sb.auth.onAuthStateChange((ev, s) => { if (s) sessao = s; if (ev === "SIGNED_OUT") location.reload(); });
-  window.movviSair = async () => { try { sessionStorage.clear(); } catch (_) {} await sb.auth.signOut(); location.reload(); };
+  window.movviSair = async () => { try { sessionStorage.clear(); Object.keys(localStorage).filter((k) => k.startsWith("movvi.q.")).forEach((k) => localStorage.removeItem(k)); } catch (_) {} await sb.auth.signOut(); location.reload(); };
   window.movviUmaEntrada = true; // a conta (usuário e senha) é a única entrada; a trava antiga do app fica desligada
   window.movviTrocarSenha = async (nova) => {
     const { error } = await sb.auth.updateUser({ password: nova });
