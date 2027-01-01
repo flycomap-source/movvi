@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}@keyframes bolhaEntra{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
-</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=21"></script></head><body>
+</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=22"></script></head><body>
 
 <title>Movvi+ Entregas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -8467,7 +8467,7 @@ async function marcarFatura(tipo,quem,f,itens,pago){
   else await emParalelo(itens.filter(p=>p[campo]),p=>comRetry(()=>S.db.doc(p._path).update({[campo]:"",[por]:""})));
   await gravarDecisaoFat(tipo,quem,f,pago?"pago":"nao");
   S.fatDecis=Object.assign({},S.fatDecis,{[chaveFat(tipo,quem,f)]:{status:pago?"pago":"nao"}});
-  if(fatCache.f===f){ const g=fatCache.grupos.find(g=>g.tipo===tipo&&g.quem===quem); if(g){ g.pago=pago; g.aberto=pago?0:g.valor; } }
+  if(fatCache.f===f){ const g=fatCache.grupos.find(g=>g.tipo===tipo&&g.quem===quem); if(g){ g.pago=pago; g.aberto=pago?0:g.valor; } salvarFatCache(); }
   verificarFaturasFechadas(true);
 }
 async function faturasDaSemana(a,f,soMensais){
@@ -8487,21 +8487,24 @@ async function faturasDaSemana(a,f,soMensais){
 const decisaoFat=g=>((S.fatDecis||{})[chaveFat(g.tipo,g.quem,g.f)]||{}).status||"";
 const semResposta=g=>!g.pago && !decisaoFat(g);
 let fatCache={f:"",em:0,grupos:[]}, fatBuscando=false;
+try{ const c=JSON.parse(localStorage.getItem("movvi.fatCache")||"null"); if(c&&c.f&&Array.isArray(c.grupos)) fatCache=c; }catch(e){}
+const salvarFatCache=()=>{ try{ localStorage.setItem("movvi.fatCache",JSON.stringify(fatCache)); }catch(e){} };
 async function verificarFaturasFechadas(soRedesenhar){
   if(S.limitada) return;
   const av=$("#avisoFatura"); if(!av) return;
   if(!central()||!S.db){ av.hidden=true; return; }
   const [a,f]=ultimaSemanaFechada();
-  const velho = fatCache.f!==f || fatCache.n!==S.equipe.length || (!soRedesenhar && Date.now()-fatCache.em>60*60*1000);
+  // economia do servidor: busca só 1 vez por semana (na segunda, quando a semana anterior fecha); o resto usa o que ficou guardado
+  const velho = fatCache.f!==f;
   if(velho){ if(fatBuscando) return; fatBuscando=true;
-    try{ fatCache={f,n:S.equipe.length,em:Date.now(),grupos:await gruposFechados()}; }catch(e){ return; } finally{ fatBuscando=false; } }
+    try{ fatCache={f,n:S.equipe.length,em:Date.now(),grupos:await gruposFechados()}; salvarFatCache(); }catch(e){ return; } finally{ fatBuscando=false; } }
   const pend=fatCache.grupos.filter(semResposta);
   const ne=pend.filter(g=>g.tipo==="entregador").length, nc=pend.length-ne;
   av.hidden=!pend.length;
   av.textContent=(pend.some(g=>g.mensal)&&!pend.some(g=>!g.mensal)?"Faturas do mês fecharam":"Faturas da semana "+diaCurto(a)+" a "+diaCurto(f)+(pend.some(g=>g.mensal)?" e do mês":"")+" fecharam")+" · informar pagamento: "+[ne?ne+(ne>1?" entregadores":" entregador"):"",nc?nc+(nc>1?" comércios":" comércio"):""].filter(Boolean).join(" e ")+" ›";
 }
 $("#avisoFatura").addEventListener("click",()=>abrirFaturasFechadas());
-setInterval(()=>verificarFaturasFechadas(),15*60*1000);
+setInterval(()=>verificarFaturasFechadas(),60*60*1000);   // só confere se virou a semana (não baixa nada se não virou)
 setTimeout(()=>verificarFaturasFechadas(),4000);
 /* semana fechada (entregadores semanais e comércios) + mês fechado (entregadores de fechamento mensal) */
 /* botão "Copiar chave Pix" do entregador (telas de pago / não pago) */
@@ -8561,7 +8564,7 @@ async function abrirFaturasFechadas(){
         (!com && !g.pago) ? (()=>{ const pix=(membro(g.quem)||{}).pix; return pix?h("div",{style:"display:flex;gap:8px;align-items:center"},h("span",{class:"muted num",style:"font-size:13px;flex:1;overflow-wrap:anywhere",text:"💠 "+pix}),botaoCopiarPix(pix,g.nome)):null; })() : null);
     }):[h("p",{class:"muted",style:"margin:0",text:grupos.some(g=>g.tipo===aba)?(aba==="comercio"?"Nada a receber ✓":"Nada a pagar ✓"):"Nenhuma entrega nessa semana."})]));
   };
-  try{ grupos=await gruposFechados(); fatCache={f,n:S.equipe.length,em:Date.now(),grupos}; desenhar(); }
+  try{ grupos=await gruposFechados(); fatCache={f,n:S.equipe.length,em:Date.now(),grupos}; salvarFatCache(); desenhar(); }
   catch(e){ lista.replaceChildren(h("p",{class:"aviso",text:"Não foi possível carregar ("+(e&&e.code||"erro")+")."})); }
 }
 /* ---------- ACERTO ---------- */
@@ -10095,24 +10098,32 @@ $("#btnFaleCentral").addEventListener("click",()=>abrirFaleCentral());
    Pedido em dinheiro finalizado aparece num aviso vermelho na tela do comércio até ele confirmar que recebeu o dinheiro
    (das mãos do entregador, da central, por Pix ou abatido na fatura). Ao confirmar, o pedido fica verde na central. */
 let dinComBuscando=false;
-async function verificarDinComercio(){
+async function verificarDinComercio(forcar){
   if(S.limitada) return;
   const av=$("#avisoDinCom"); if(!av) return;
   if(!comercio()||!S.db){ av.hidden=true; return; }
+  // economia do servidor: busca 1 vez por dia; no resto do dia usa a lista guardada no aparelho
+  const chaveDin="movvi.dinCom."+(S.uid||"");
+  if(!forcar){ try{ const c=JSON.parse(localStorage.getItem(chaveDin)||"null"); if(c&&c.dia===hoje()&&Array.isArray(c.l)){ S.dinComPend=c.l; pintarDinCom(); return; } }catch(e){} }
   if(dinComBuscando) return; dinComBuscando=true;
   try{
     const ps=await buscarPeriodo(somaDias(hoje(),-30),hoje());
     const m=new Map(); ps.forEach(p=>{ const o=m.get(p.id); if(!o || (String(o._path).startsWith("lojas/") && !String(p._path).startsWith("lojas/"))) m.set(p.id,p); });
     S.dinComPend=[...m.values()].filter(p=>p.status==="entregue" && p.pagamento==="dinheiro" && dinheiroDoPedido(p)>0 && !p.comercioConfirmouEm && !String(p._path).startsWith("lojas/"))
       .sort((a,b)=>String(a.entregueEm||a.data).localeCompare(String(b.entregueEm||b.data)));
+    try{ localStorage.setItem(chaveDin,JSON.stringify({dia:hoje(),l:S.dinComPend})); }catch(e){}
   }catch(e){ return; } finally{ dinComBuscando=false; }
+  pintarDinCom();
+}
+function pintarDinCom(){
+  const av=$("#avisoDinCom"); if(!av) return;
   const l=S.dinComPend||[], tot=l.reduce((x,p)=>x+dinheiroDoPedido(p),0);
+  try{ localStorage.setItem("movvi.dinCom."+(S.uid||""),JSON.stringify({dia:hoje(),l})); }catch(e){}
   av.hidden=!l.length;
   av.textContent="💵 "+l.length+(l.length===1?" pedido em dinheiro":" pedidos em dinheiro")+" · confirme que recebeu o acerto ("+fmt(tot)+") ›";
 }
 $("#avisoDinCom").addEventListener("click",()=>abrirDinComercio());
-setInterval(()=>verificarDinComercio(),30*60*1000);
-document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") verificarDinComercio(); });
+setInterval(()=>verificarDinComercio(),60*60*1000);   // só busca de novo quando vira o dia
 function abrirDinComercio(){
   const lista=h("div",{style:"display:flex;flex-direction:column;gap:8px"});
   const agora=()=>new Date().toISOString();
@@ -10126,11 +10137,11 @@ function abrirDinComercio(){
     const todos=h("button",{class:"btn full",type:"button",style:"background:var(--ok);border-color:var(--ok)"},"✓ Recebi todos ("+fmt(tot)+")");
     todos.addEventListener("click",async()=>{ if(!todos.dataset.ok){ todos.dataset.ok="1"; todos.textContent="Toque de novo para confirmar "+fmt(tot); setTimeout(()=>{ delete todos.dataset.ok; todos.textContent="✓ Recebi todos ("+fmt(tot)+")"; },4000); return; }
       todos.disabled=true; todos.textContent="Confirmando…";
-      try{ for(const p of l) await confirmar(p); S.dinComPend=[]; toast("Acerto confirmado"); desenhar(); verificarDinComercio(); }
+      try{ for(const p of l) await confirmar(p); S.dinComPend=[]; toast("Acerto confirmado"); desenhar(); pintarDinCom(); }
       catch(e){ todos.disabled=false; toast("Não foi possível confirmar ("+(e&&e.code||"erro")+")."); } });
     lista.replaceChildren(todos,...l.map(p=>{
       const bt=h("button",{class:"btn",type:"button",style:"flex:none;padding:8px 12px;background:var(--ok);border-color:var(--ok)"},"✓ Recebi");
-      bt.addEventListener("click",async()=>{ bt.disabled=true; try{ await confirmar(p); S.dinComPend=(S.dinComPend||[]).filter(x=>x!==p); toast("Recebimento confirmado"); desenhar(); verificarDinComercio(); }
+      bt.addEventListener("click",async()=>{ bt.disabled=true; try{ await confirmar(p); S.dinComPend=(S.dinComPend||[]).filter(x=>x!==p); toast("Recebimento confirmado"); desenhar(); pintarDinCom(); }
         catch(e){ bt.disabled=false; toast("Não foi possível confirmar ("+(e&&e.code||"erro")+")."); } });
       const com = p.dinheiroCom==="fatura"||p.pixComercioPendente ? "a central vai mandar por Pix" : p.dinheiroCom==="central" ? "o dinheiro está com a central" : "o entregador vai devolver";
       return h("div",{class:"painel",style:"flex-direction:row;align-items:center;gap:10px;padding:10px 12px"},
