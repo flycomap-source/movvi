@@ -60,7 +60,7 @@
   function ligarCanal() {
     if (canal) return;
     const meu = canal = sb.channel("docs-ao-vivo")
-      .on("postgres_changes", { event: "*", schema: "public", table: "docs" }, (p) => {
+      .on("postgres_changes", { event: "*", schema: "public", table: "docs", filter: "col=neq.posicoes" }, (p) => {
         const row = p.new && p.new.path ? p.new : p.old;
         if (!row) return;
         const col = row.col || partes(row.path).slice(0, -1).join("/");
@@ -143,7 +143,7 @@
         // economia de internet: depois da 1ª carga, ao voltar ao app / após gravar, busca só o que mudou
         // desde a última vez (updated_at). Carga completa só na 1ª vez, em consultas com limite ou a cada 10 min.
         let ultima = 0, ultimaCompleta = 0, pedeCompleta = false;   // ultima = maior updated_at visto (ms)
-        const DEZ_MIN = 10 * 60 * 1000;
+        const DEZ_MIN = 60 * 60 * 1000;   // carga completa no máximo 1x por hora (economia do servidor)
         const ms = (t) => { if (!t) return 0; const x = Date.parse(String(t).replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")); return isNaN(x) ? 0 : x; };
         const marcaUltima = (linhas) => { linhas.forEach((l) => { const x = ms(l && l.updated_at); if (x > ultima) ultima = x; }); };
         const publicar = (linhas, primeira) => {

@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}@keyframes bolhaEntra{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
-</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=20"></script></head><body>
+</style><meta name="theme-color" content="#004AAD"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="192x192" href="icone-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="ponte.js?v=21"></script></head><body>
 
 <title>Movvi+ Entregas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -8492,7 +8492,7 @@ async function verificarFaturasFechadas(soRedesenhar){
   const av=$("#avisoFatura"); if(!av) return;
   if(!central()||!S.db){ av.hidden=true; return; }
   const [a,f]=ultimaSemanaFechada();
-  const velho = fatCache.f!==f || fatCache.n!==S.equipe.length || (!soRedesenhar && Date.now()-fatCache.em>10*60*1000);
+  const velho = fatCache.f!==f || fatCache.n!==S.equipe.length || (!soRedesenhar && Date.now()-fatCache.em>60*60*1000);
   if(velho){ if(fatBuscando) return; fatBuscando=true;
     try{ fatCache={f,n:S.equipe.length,em:Date.now(),grupos:await gruposFechados()}; }catch(e){ return; } finally{ fatBuscando=false; } }
   const pend=fatCache.grupos.filter(semResposta);
@@ -9553,7 +9553,10 @@ function abrirMapaEntregadores(){
       const ativos=vis.filter(x=>(Date.now()-new Date(x.em).getTime())<=5*60e3), alvo=ativos.length?ativos:vis;   // quem está com o GPS ligado agora vem primeiro
       if(alvo.length===1) mapa.setView([alvo[0].lat,alvo[0].lng],15); else mapa.fitBounds(alvo.map(x=>[x.lat,x.lng]),{padding:[50,50],maxZoom:16}); }
   };
-  unsub=S.db.collection("posicoes").onSnapshot(snap=>{ pos=snap.docs.map(d=>({id:d.id,...d.data()})); desenhar(); },()=>{});
+  // posições: busca a cada 30 s só enquanto o mapa está aberto (não vão mais pelo canal ao vivo)
+  const lerPos=()=>S.db.collection("posicoes").get().then(snap=>{ if(!jan.isConnected) return; pos=snap.docs.map(d=>({id:d.id,...d.data()})); desenhar(); }).catch(()=>{});
+  lerPos(); const ticPos=setInterval(()=>{ if(!jan.isConnected){ clearInterval(ticPos); return; } if(document.visibilityState==="visible") lerPos(); },30000);
+  unsub=()=>clearInterval(ticPos);
   unsubGeo=S.db.collection("geo").onSnapshot(snap=>{ snap.docs.forEach(d=>{ const g=d.data()||{}; if(g.lat) S.geo[d.id]={...g}; }); desenharLojas(); },()=>{});
   tic=setInterval(()=>{ desenhar(); desenharLojas(); desenharClientes(); },10000);
   carregarLeaflet().then(L=>{
@@ -10108,7 +10111,7 @@ async function verificarDinComercio(){
   av.textContent="💵 "+l.length+(l.length===1?" pedido em dinheiro":" pedidos em dinheiro")+" · confirme que recebeu o acerto ("+fmt(tot)+") ›";
 }
 $("#avisoDinCom").addEventListener("click",()=>abrirDinComercio());
-setInterval(()=>verificarDinComercio(),5*60*1000);
+setInterval(()=>verificarDinComercio(),30*60*1000);
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") verificarDinComercio(); });
 function abrirDinComercio(){
   const lista=h("div",{style:"display:flex;flex-direction:column;gap:8px"});
